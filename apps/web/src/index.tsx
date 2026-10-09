@@ -6,6 +6,7 @@ import {Layout} from './components/Layout';
 import {startRealtime} from './lib/realtime';
 import {watchUnread} from './lib/notifications';
 import AuthCallback from './pages/AuthCallback';
+import Notifications from './pages/Notifications';
 import {Navigate, Route, Router} from '@solidjs/router';
 
 startRealtime();
@@ -17,6 +18,7 @@ render(
       <Route path="/login" component={Login} />
       <Route path="/auth/callback" component={AuthCallback} />
       <Route path="/" component={Layout}>
+        <Route path="/notifications" component={Notifications} />
         <Route path="*" component={() => <Navigate href="/" />} />
       </Route>
     </Router>
