@@ -2,8 +2,8 @@ import {weapons} from '../db/schema';
 import {and, asc, eq} from 'drizzle-orm';
 import {DB, type Db} from '../db/db.module';
 import {RealtimeService} from '@ex-operato/api-kit';
-import {Inject, Injectable, NotFoundException} from '@nestjs/common';
 import type {CreateWeaponInput, UpdateWeaponInput, Weapon} from '@dryfire/shared';
+import {ConflictException, Inject, Injectable, NotFoundException} from '@nestjs/common';
 
 type WeaponRow = typeof weapons.$inferSelect;
 
@@ -17,6 +17,9 @@ const toWeapon = (r: WeaponRow): Weapon => ({
   calibratedAt: r.calibratedAt.toISOString(),
   createdAt: r.createdAt.toISOString(),
 });
+
+const UNIQUE_VIOLATION = '23505';
+const isUniqueViolation = (e: unknown) => (e as {code?: string} | null)?.code === UNIQUE_VIOLATION;
 
 @Injectable()
 export class WeaponService {
@@ -40,24 +43,28 @@ export class WeaponService {
   }
 
   async create(userId: string, input: CreateWeaponInput): Promise<Weapon> {
-    const [row] = await this.db
-      .insert(weapons)
-      .values({userId, name: input.name, ...input.calibration})
-      .returning();
+    const [row] = await this.write(() =>
+      this.db
+        .insert(weapons)
+        .values({userId, name: input.name, ...input.calibration})
+        .returning(),
+    );
     this.changed(userId);
     return toWeapon(row!);
   }
 
   async update(userId: string, id: string, input: UpdateWeaponInput): Promise<Weapon> {
     await this.get(userId, id);
-    const [row] = await this.db
-      .update(weapons)
-      .set({
-        ...(input.name !== undefined ? {name: input.name} : {}),
-        ...(input.calibration ? {...input.calibration, calibratedAt: new Date()} : {}),
-      })
-      .where(and(eq(weapons.id, id), eq(weapons.userId, userId)))
-      .returning();
+    const [row] = await this.write(() =>
+      this.db
+        .update(weapons)
+        .set({
+          ...(input.name !== undefined ? {name: input.name} : {}),
+          ...(input.calibration ? {...input.calibration, calibratedAt: new Date()} : {}),
+        })
+        .where(and(eq(weapons.id, id), eq(weapons.userId, userId)))
+        .returning(),
+    );
     this.changed(userId);
     return toWeapon(row!);
   }
@@ -66,6 +73,15 @@ export class WeaponService {
     await this.get(userId, id);
     await this.db.delete(weapons).where(and(eq(weapons.id, id), eq(weapons.userId, userId)));
     this.changed(userId);
+  }
+
+  private async write<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (e) {
+      if (isUniqueViolation(e)) throw new ConflictException('You already have a weapon with that name');
+      throw e;
+    }
   }
 
   private changed(userId: string) {
