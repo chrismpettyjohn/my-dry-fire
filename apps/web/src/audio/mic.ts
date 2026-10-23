@@ -1,0 +1,112 @@
+const WORKLET = `
+class DryFireMeter extends AudioWorkletProcessor {
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch && ch.length) {
+      let peak = 0;
+      let sum = 0;
+      for (let i = 0; i < ch.length; i++) {
+        const v = Math.abs(ch[i]);
+        if (v > peak) peak = v;
+        sum += v * v;
+      }
+      this.port.postMessage({t: currentTime, peak, rms: Math.sqrt(sum / ch.length)});
+    }
+    return true;
+  }
+}
+registerProcessor('dryfire-meter', DryFireMeter);
+`;
+
+const SILENCE_DB = -120;
+export const BEEP_S = 0.2;
+const BEEP_HZ = 2700;
+const BEEP_RAMP_S = 0.005;
+const BEEP_GAIN = 0.9;
+
+export interface Frame {
+  t: number;
+  peakDb: number;
+  rmsDb: number;
+}
+
+type FrameListener = (f: Frame) => void;
+
+const toDb = (v: number) => (v > 0 ? Math.max(SILENCE_DB, 20 * Math.log10(v)) : SILENCE_DB);
+
+export class Mic {
+  private listeners = new Set<FrameListener>();
+  private closed = false;
+
+  private constructor(
+    readonly ctx: AudioContext,
+    private stream: MediaStream,
+  ) {}
+
+  static async open(): Promise<Mic> {
+    if (!navigator.mediaDevices?.getUserMedia)
+      throw new Error('This browser can’t use the microphone. Open DryFire over HTTPS in a current browser.');
+    const stream = await navigator.mediaDevices
+      .getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
+      .catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === 'NotAllowedError') throw new Error('Allow microphone access so DryFire can hear your shots.');
+        throw e;
+      });
+    const ctx = new AudioContext({latencyHint: 'interactive'});
+    try {
+      await ctx.resume();
+      const url = URL.createObjectURL(new Blob([WORKLET], {type: 'text/javascript'}));
+      await ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+      const mic = new Mic(ctx, stream);
+      const node = new AudioWorkletNode(ctx, 'dryfire-meter', {numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit'});
+      node.port.onmessage = (e: MessageEvent<{t: number; peak: number; rms: number}>) => mic.emit(e.data);
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(ctx.destination);
+      return mic;
+    } catch (e) {
+      for (const track of stream.getTracks()) track.stop();
+      void ctx.close();
+      throw e;
+    }
+  }
+
+  get now() {
+    return this.ctx.currentTime;
+  }
+
+  get latencyEstimate() {
+    return (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0);
+  }
+
+  onFrame(listener: FrameListener): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  beep(at: number) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.frequency.value = BEEP_HZ;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(BEEP_GAIN, at + BEEP_RAMP_S);
+    gain.gain.setValueAtTime(BEEP_GAIN, at + BEEP_S - BEEP_RAMP_S);
+    gain.gain.linearRampToValueAtTime(0, at + BEEP_S);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(at);
+    osc.stop(at + BEEP_S + 0.05);
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.listeners.clear();
+    for (const track of this.stream.getTracks()) track.stop();
+    void this.ctx.close();
+  }
+
+  private emit(raw: {t: number; peak: number; rms: number}) {
+    const frame = {t: raw.t, peakDb: toDb(raw.peak), rmsDb: toDb(raw.rms)};
+    for (const l of this.listeners) l(frame);
+  }
+}
