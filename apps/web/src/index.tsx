@@ -4,6 +4,7 @@ import Login from './pages/Login';
 import {render} from 'solid-js/web';
 import Settings from './pages/Settings';
 import {Layout} from './components/Layout';
+import {watchWeapons} from './lib/weapons';
 import {startRealtime} from './lib/realtime';
 import {watchUnread} from './lib/notifications';
 import AuthCallback from './pages/AuthCallback';
@@ -12,6 +13,7 @@ import {Navigate, Route, Router} from '@solidjs/router';
 
 startRealtime();
 watchUnread();
+watchWeapons();
 
 render(
   () => (
