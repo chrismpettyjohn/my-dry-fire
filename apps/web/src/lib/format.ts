@@ -6,3 +6,5 @@ export function ago(iso: string | Date | null | undefined) {
   if (s < 86400) return `${Math.round(s / 3600)}h ago`;
   return `${Math.round(s / 86400)}d ago`;
 }
+
+export const db = (v: number) => `${Math.round(v)} dB`;

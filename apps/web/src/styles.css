@@ -96,3 +96,147 @@
     transition: none !important;
   }
 }
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 8px 0 32px;
+}
+.calibrate-link {
+  margin: 8px 0 32px;
+  color: var(--dk-text-3);
+  font-size: var(--dk-text-sm);
+  text-align: center;
+}
+
+.play {
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 128px;
+  margin: 12px auto 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff9f0a, #ff453a);
+  color: #fff;
+  box-shadow: 0 10px 30px color-mix(in srgb, #ff453a 35%, transparent);
+  transition: transform 0.15s;
+}
+.play svg {
+  width: 56px;
+  height: 56px;
+  margin-left: 6px;
+}
+.play:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.play:disabled {
+  opacity: 0.5;
+}
+
+.drill,
+.calibrate {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 0 32px;
+}
+.drill-light {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 180px;
+  border-radius: var(--dk-radius-lg);
+  background: var(--dk-fill-2);
+  text-align: center;
+  transition: background 0.1s;
+}
+.drill-light.fire {
+  background: linear-gradient(135deg, #ff9f0a, #ff453a);
+  color: #fff;
+}
+.drill-cue {
+  font-size: 34px;
+  font-weight: 700;
+}
+.drill-count {
+  opacity: 0.8;
+  font-size: var(--dk-text-md);
+}
+.drill-last {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.drill-last-value {
+  font-size: 56px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.drill-last-label {
+  color: var(--dk-text-2);
+  font-size: var(--dk-text-sm);
+}
+
+.level {
+  position: relative;
+  height: 10px;
+  border-radius: var(--dk-radius-pill);
+  background: var(--dk-fill-2);
+  overflow: hidden;
+}
+.level-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--dk-green);
+}
+.level-fill.over {
+  background: var(--dk-orange);
+}
+.level-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--dk-text);
+}
+
+.cal-dots {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cal-dots li {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dk-fill-2);
+  transition: background 0.2s;
+}
+.cal-dots li.done {
+  background: var(--dk-green);
+}
+.cal-note {
+  margin: 0;
+  color: var(--dk-text-2);
+  font-size: var(--dk-text-sm);
+  text-align: center;
+}
+
+.shot-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.shot-miss {
+  color: var(--dk-text-3);
+}
