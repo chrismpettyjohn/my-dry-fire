@@ -7,4 +7,6 @@ export function ago(iso: string | Date | null | undefined) {
   return `${Math.round(s / 86400)}d ago`;
 }
 
+export const secs = (ms: number | null | undefined) => (ms == null ? '—' : (ms / 1000).toFixed(2));
+
 export const db = (v: number) => `${Math.round(v)} dB`;

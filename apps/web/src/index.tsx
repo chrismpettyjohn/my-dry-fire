@@ -1,5 +1,6 @@
 import '@ex-operato/design-kit/styles.css';
 import './styles.css';
+import Train from './pages/Train';
 import Login from './pages/Login';
 import {render} from 'solid-js/web';
 import Settings from './pages/Settings';
@@ -22,6 +23,7 @@ render(
       <Route path="/login" component={Login} />
       <Route path="/auth/callback" component={AuthCallback} />
       <Route path="/" component={Layout}>
+        <Route path="/" component={Train} />
         <Route path="/calibrate/:id?" component={Calibrate} />
         <Route path="/settings" component={Settings} />
         <Route path="/notifications" component={Notifications} />

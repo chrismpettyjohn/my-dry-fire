@@ -1,0 +1,180 @@
+import {api} from '../lib/api';
+import {Mic} from '../audio/mic';
+import {secs} from '../lib/format';
+import {weapons} from '../lib/weapons';
+import {Glyph} from '../components/icons';
+import {keepAwake} from '../lib/wakeLock';
+import {onRealtime} from '../lib/realtime';
+import {ShotList} from '../components/ShotList';
+import {LevelMeter} from '../components/LevelMeter';
+import {type DrillPhase, runDrill} from '../audio/drill';
+import {createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
+import {SHOT_COUNTS, type SessionDetail, type ShotInput, type TrainingStats, type Weapon} from '@dryfire/shared';
+import {DELAYS, type DelayKey, delayPref, setDelayPref, setShotsPref, setWeaponPref, shotsPref, weaponPref} from '../lib/prefs';
+import {Button, Cell, createAction, EmptyState, IconTile, ListSection, PageHead, Segmented, Stat, StatGrid} from '@ex-operato/design-kit';
+
+const SHOT_OPTIONS = SHOT_COUNTS.map(n => ({value: String(n), label: String(n)}));
+const DELAY_OPTIONS = (Object.keys(DELAYS) as DelayKey[]).map(k => ({value: k, label: DELAYS[k].label}));
+
+export default function Train() {
+  const selected = () => weapons()?.find(w => w.id === weaponPref()) ?? weapons()?.[0];
+  const [stats, {refetch: refetchStats}] = createResource(
+    () => selected()?.id,
+    id => api<TrainingStats>(`/stats?weaponId=${id}`),
+  );
+  onRealtime('sessions', () => void refetchStats());
+
+  const [mic, setMic] = createSignal<Mic | null>(null);
+  const [phase, setPhase] = createSignal<DrillPhase | null>(null);
+  const [shots, setShots] = createSignal<ShotInput[]>([]);
+  const [total, setTotal] = createSignal(0);
+  const [saved, setSaved] = createSignal<SessionDetail | null>(null);
+  const {busy, error, run} = createAction();
+  let controller: AbortController | undefined;
+  onCleanup(() => controller?.abort());
+
+  const start = (weapon: Weapon) =>
+    run(async () => {
+      const count = Number(shotsPref());
+      const delay = DELAYS[delayPref()];
+      setSaved(null);
+      setShots([]);
+      setTotal(count);
+      const m = await Mic.open();
+      const ctrl = (controller = new AbortController());
+      const release = keepAwake();
+      const startedAt = new Date().toISOString();
+      setMic(m);
+      let result: ShotInput[];
+      try {
+        result = await runDrill(
+          m,
+          {weapon, shots: count, delayMinMs: delay.min, delayMaxMs: delay.max, onPhase: setPhase, onShot: (_, s) => setShots(list => [...list, s])},
+          ctrl.signal,
+        ).catch(e => {
+          if (ctrl.signal.aborted) return shots();
+          throw e;
+        });
+      } finally {
+        m.close();
+        release();
+        setMic(null);
+        setPhase(null);
+        controller = undefined;
+      }
+      if (!result.length) return;
+      setSaved(
+        await api<SessionDetail>('/sessions', {body: {weaponId: weapon.id, startedAt, delayMinMs: delay.min, delayMaxMs: delay.max, shots: result}}),
+      );
+    });
+
+  const lastTime = () => shots().at(-1)?.timeMs;
+
+  return (
+    <div>
+      <Switch>
+        <Match when={mic()}>
+          {m => (
+            <div class="drill">
+              <div class={`drill-light ${phase()?.kind ?? 'waiting'}`} aria-live="assertive">
+                <span class="drill-cue">{phase()?.kind === 'fire' ? 'Fire!' : 'Wait for the beep'}</span>
+                <span class="drill-count">
+                  Shot {Math.min(total(), (phase()?.shot ?? 0) + 1)} of {total()}
+                </span>
+              </div>
+              <div class="drill-last">
+                <span class="drill-last-value">{lastTime() === undefined ? '—' : lastTime() === null ? 'Missed' : `${secs(lastTime())}s`}</span>
+                <span class="drill-last-label">Last shot</span>
+              </div>
+              <LevelMeter mic={m()} thresholdDb={selected()?.thresholdDb} />
+              <ShotList shots={shots()} total={total()} />
+              <Button block variant="gray" onClick={() => controller?.abort()}>
+                {shots().length ? 'Stop and Save' : 'Stop'}
+              </Button>
+            </div>
+          )}
+        </Match>
+
+        <Match when={saved()}>
+          {s => (
+            <>
+              <PageHead title="Session Complete" sub={s().weaponName} />
+              <StatGrid columns={3}>
+                <Stat label="Average" value={secs(s().avgMs)} unit="s" />
+                <Stat label="Best" value={secs(s().bestMs)} unit="s" tone="ok" />
+                <Stat label="Shots heard" value={`${s().hitCount}/${s().shotCount}`} />
+              </StatGrid>
+              <ShotList shots={s().shots} />
+              <div class="actions">
+                <Button onClick={() => setSaved(null)}>Done</Button>
+                <Button variant="gray" href="/history">
+                  History
+                </Button>
+              </div>
+            </>
+          )}
+        </Match>
+
+        <Match when={weapons() && !weapons()!.length}>
+          <EmptyState
+            art={
+              <IconTile color="orange" size={64}>
+                {Glyph.target()}
+              </IconTile>
+            }
+            title="Calibrate your first weapon"
+            action={<Button href="/calibrate">Calibrate a Weapon</Button>}
+          >
+            DryFire listens for your dry fire click. Calibrating teaches it what your weapon sounds like in your room.
+          </EmptyState>
+        </Match>
+
+        <Match when={selected()}>
+          {w => (
+            <>
+              <PageHead title="Train" sub="Press play, wait for the beep, then draw and fire." />
+              <ListSection foot={<Show when={error()}>{e => <span class="dk-error">{e()}</span>}</Show>}>
+                <Cell
+                  title="Weapon"
+                  trailing={
+                    <select aria-label="Weapon" value={w().id} disabled={busy()} onChange={e => setWeaponPref(e.currentTarget.value)}>
+                      <For each={weapons()}>{x => <option value={x.id}>{x.name}</option>}</For>
+                    </select>
+                  }
+                />
+                <Cell
+                  title="Shots"
+                  trailing={<Segmented label="Shots" value={shotsPref()} options={SHOT_OPTIONS} disabled={busy()} onChange={setShotsPref} />}
+                />
+                <Cell
+                  title="Delay before beep"
+                  trailing={
+                    <Segmented label="Delay before beep" value={delayPref()} options={DELAY_OPTIONS} disabled={busy()} onChange={setDelayPref} />
+                  }
+                />
+              </ListSection>
+
+              <button type="button" class="play" disabled={busy()} onClick={() => void start(w())} aria-label="Start training">
+                {Glyph.play()}
+              </button>
+
+              <Show when={stats()}>
+                {st => (
+                  <StatGrid columns={3}>
+                    <Stat label="Average shot" value={secs(st().avgMs)} unit="s" />
+                    <Stat label="Best shot" value={secs(st().bestMs)} unit="s" />
+                    <Stat label="Sessions" value={st().sessions} />
+                  </StatGrid>
+                )}
+              </Show>
+
+              <p class="calibrate-link">
+                <a href={`/calibrate/${w().id}`}>Recalibrate {w().name}</a> · <a href="/calibrate">Calibrate another weapon</a>
+              </p>
+            </>
+          )}
+        </Match>
+      </Switch>
+    </div>
+  );
+}
