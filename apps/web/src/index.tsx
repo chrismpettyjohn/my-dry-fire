@@ -3,6 +3,7 @@ import './styles.css';
 import Train from './pages/Train';
 import Login from './pages/Login';
 import {render} from 'solid-js/web';
+import History from './pages/History';
 import Settings from './pages/Settings';
 import Calibrate from './pages/Calibrate';
 import {Layout} from './components/Layout';
@@ -25,6 +26,7 @@ render(
       <Route path="/" component={Layout}>
         <Route path="/" component={Train} />
         <Route path="/calibrate/:id?" component={Calibrate} />
+        <Route path="/history" component={History} />
         <Route path="/settings" component={Settings} />
         <Route path="/notifications" component={Notifications} />
         <Route path="*" component={() => <Navigate href="/" />} />
