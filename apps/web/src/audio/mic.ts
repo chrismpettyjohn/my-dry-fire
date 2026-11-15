@@ -32,7 +32,7 @@ export interface Frame {
 
 type FrameListener = (f: Frame) => void;
 
-const toDb = (v: number) => (v > 0 ? Math.max(SILENCE_DB, 20 * Math.log10(v)) : SILENCE_DB);
+const toDb = (v: number) => (v > 0 ? Math.min(0, Math.max(SILENCE_DB, 20 * Math.log10(v))) : SILENCE_DB);
 
 export class Mic {
   private listeners = new Set<FrameListener>();
