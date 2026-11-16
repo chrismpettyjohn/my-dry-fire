@@ -23,6 +23,7 @@ export const BEEP_S = 0.2;
 const BEEP_HZ = 2700;
 const BEEP_RAMP_S = 0.005;
 const BEEP_GAIN = 0.9;
+const RESUME_TIMEOUT_MS = 3000;
 
 export interface Frame {
   t: number;
@@ -33,6 +34,18 @@ export interface Frame {
 type FrameListener = (f: Frame) => void;
 
 const toDb = (v: number) => (v > 0 ? Math.min(0, Math.max(SILENCE_DB, 20 * Math.log10(v))) : SILENCE_DB);
+
+async function resumeOrFail(ctx: AudioContext, started: Promise<void>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The browser didn’t start audio. Tap the button again.')), RESUME_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([started.then(() => (ctx.state === 'running' ? undefined : ctx.resume())), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export class Mic {
   private listeners = new Set<FrameListener>();
@@ -46,15 +59,17 @@ export class Mic {
   static async open(): Promise<Mic> {
     if (!navigator.mediaDevices?.getUserMedia)
       throw new Error('This browser can’t use the microphone. Open DryFire over HTTPS in a current browser.');
+    const ctx = new AudioContext({latencyHint: 'interactive'});
+    const resumed = ctx.resume();
     const stream = await navigator.mediaDevices
       .getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
       .catch((e: unknown) => {
+        void ctx.close();
         if (e instanceof DOMException && e.name === 'NotAllowedError') throw new Error('Allow microphone access so DryFire can hear your shots.');
         throw e;
       });
-    const ctx = new AudioContext({latencyHint: 'interactive'});
     try {
-      await ctx.resume();
+      await resumeOrFail(ctx, resumed);
       const url = URL.createObjectURL(new Blob([WORKLET], {type: 'text/javascript'}));
       await ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
       const mic = new Mic(ctx, stream);
