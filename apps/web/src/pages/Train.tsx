@@ -31,7 +31,11 @@ export default function Train() {
   const [saved, setSaved] = createSignal<SessionDetail | null>(null);
   const {busy, error, run} = createAction();
   let controller: AbortController | undefined;
-  onCleanup(() => controller?.abort());
+  let left = false;
+  onCleanup(() => {
+    left = true;
+    controller?.abort();
+  });
 
   const start = (weapon: Weapon) =>
     run(async () => {
@@ -62,7 +66,7 @@ export default function Train() {
         setPhase(null);
         controller = undefined;
       }
-      if (!result.length) return;
+      if (left || !result.length) return;
       setSaved(
         await api<SessionDetail>('/sessions', {body: {weaponId: weapon.id, startedAt, delayMinMs: delay.min, delayMaxMs: delay.max, shots: result}}),
       );
