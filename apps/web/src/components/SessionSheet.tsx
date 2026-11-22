@@ -6,10 +6,14 @@ import type {SessionDetail} from '@dryfire/shared';
 import {Cell, createAction, ListSection, Sheet, Stat, StatGrid} from '@ex-operato/design-kit';
 
 export function SessionSheet(props: {id: string | null; onClose: () => void; onDeleted: () => void}) {
-  const [session] = createResource(
+  const [fetched] = createResource(
     () => props.id,
     id => api<SessionDetail>(`/sessions/${id}`),
   );
+  const session = () => {
+    const s = fetched();
+    return s && s.id === props.id ? s : undefined;
+  };
   const {busy, error, run} = createAction();
 
   const remove = (id: string) =>
@@ -35,7 +39,7 @@ export function SessionSheet(props: {id: string | null; onClose: () => void; onD
             </ListSection>
             <ShotList shots={s().shots} />
             <ListSection foot={<Show when={error()}>{e => <span class="dk-error">{e()}</span>}</Show>}>
-              <Cell danger disabled={busy()} onClick={() => void remove(s().id)}>
+              <Cell danger disabled={busy()} onClick={() => props.id && void remove(props.id)}>
                 Delete Session
               </Cell>
             </ListSection>
