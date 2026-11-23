@@ -27,10 +27,10 @@ export default function History() {
   const load = (reset: boolean) =>
     run(async () => {
       const q = query({limit: String(PAGE)});
-      if (!reset && next()) q.set('before', next()!);
+      if (!reset && next()) q.set('cursor', next()!);
       const page = await api<SessionsPage>(`/sessions?${q}`);
       setItems(reset ? page.sessions : [...items(), ...page.sessions]);
-      setNext(page.nextBefore);
+      setNext(page.next);
     });
 
   const refresh = () => {

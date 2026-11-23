@@ -2,11 +2,24 @@ import {DB, type Db} from '../db/db.module';
 import {sessions, shots} from '../db/schema';
 import {RealtimeService} from '@ex-operato/api-kit';
 import {WeaponService} from '../weapon/weapon.service';
-import {and, asc, count, desc, eq, lt, min, sql} from 'drizzle-orm';
 import {Inject, Injectable, NotFoundException} from '@nestjs/common';
-import type {CreateSessionInput, SessionDetail, SessionsPage, SessionsQuery, SessionSummary, TrainingStats} from '@dryfire/shared';
+import {and, asc, count, desc, eq, lt, min, or, sql} from 'drizzle-orm';
+import {
+  type CreateSessionInput,
+  type SessionDetail,
+  type SessionsPage,
+  type SessionsQuery,
+  type SessionSummary,
+  sessionCursor,
+  type TrainingStats,
+} from '@dryfire/shared';
 
 type SessionRow = typeof sessions.$inferSelect;
+
+const before = (c: {startedAt: string; id: string}) => {
+  const at = new Date(c.startedAt);
+  return or(lt(sessions.startedAt, at), and(eq(sessions.startedAt, at), lt(sessions.id, c.id)));
+};
 
 const toSummary = (r: SessionRow): SessionSummary => ({
   id: r.id,
@@ -31,18 +44,13 @@ export class SessionService {
     const rows = await this.db
       .select()
       .from(sessions)
-      .where(
-        and(
-          eq(sessions.userId, userId),
-          q.weaponId ? eq(sessions.weaponId, q.weaponId) : undefined,
-          q.before ? lt(sessions.startedAt, new Date(q.before)) : undefined,
-        ),
-      )
-      .orderBy(desc(sessions.startedAt))
+      .where(and(eq(sessions.userId, userId), q.weaponId ? eq(sessions.weaponId, q.weaponId) : undefined, q.cursor ? before(q.cursor) : undefined))
+      .orderBy(desc(sessions.startedAt), desc(sessions.id))
       .limit(q.limit + 1);
     const more = rows.length > q.limit;
     const page = rows.slice(0, q.limit);
-    return {sessions: page.map(toSummary), nextBefore: more ? page.at(-1)!.startedAt.toISOString() : null};
+    const last = page.at(-1);
+    return {sessions: page.map(toSummary), next: more && last ? sessionCursor(last.startedAt.toISOString(), last.id) : null};
   }
 
   async detail(userId: string, id: string): Promise<SessionDetail> {

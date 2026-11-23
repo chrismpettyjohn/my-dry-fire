@@ -43,16 +43,33 @@ export interface SessionDetail extends SessionSummary {
   shots: Shot[];
 }
 
+const Uuid = z.string().uuid();
+const Instant = z.string().datetime({offset: true});
+
+export const sessionCursor = (startedAt: string, id: string) => `${startedAt}~${id}`;
+
+const SessionCursor = z
+  .string()
+  .max(100)
+  .transform((v, ctx) => {
+    const [startedAt, id, extra] = v.split('~');
+    if (extra !== undefined || !Instant.safeParse(startedAt).success || !Uuid.safeParse(id).success) {
+      ctx.addIssue({code: z.ZodIssueCode.custom, message: 'Invalid cursor'});
+      return z.NEVER;
+    }
+    return {startedAt: startedAt!, id: id!};
+  });
+
 export const SessionsQuery = z.object({
-  weaponId: z.string().uuid().optional(),
-  before: z.string().datetime({offset: true}).optional(),
+  weaponId: Uuid.optional(),
+  cursor: SessionCursor.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export type SessionsQuery = z.infer<typeof SessionsQuery>;
 
 export interface SessionsPage {
   sessions: SessionSummary[];
-  nextBefore: string | null;
+  next: string | null;
 }
 
 export const StatsQuery = z.object({weaponId: z.string().uuid().optional()});
