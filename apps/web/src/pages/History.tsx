@@ -15,6 +15,7 @@ export default function History() {
   const [next, setNext] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal<string | null>(null);
   const {busy, error, run} = createAction();
+  let generation = 0;
 
   const query = (extra: Record<string, string> = {}) => {
     const q = new URLSearchParams(extra);
@@ -24,14 +25,17 @@ export default function History() {
 
   const [stats, {refetch: refetchStats}] = createResource(weaponId, () => api<TrainingStats>(`/stats?${query()}`));
 
-  const load = (reset: boolean) =>
-    run(async () => {
+  const load = (reset: boolean) => {
+    const mine = reset ? ++generation : generation;
+    return run(async () => {
       const q = query({limit: String(PAGE)});
       if (!reset && next()) q.set('cursor', next()!);
       const page = await api<SessionsPage>(`/sessions?${q}`);
+      if (mine !== generation) return;
       setItems(reset ? page.sessions : [...items(), ...page.sessions]);
       setNext(page.next);
     });
+  };
 
   const refresh = () => {
     void load(true);
