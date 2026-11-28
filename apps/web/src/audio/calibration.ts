@@ -18,6 +18,7 @@ const percentile = (values: number[], p: number) => {
 
 export function measureNoiseFloor(mic: Mic, signal: AbortSignal): Promise<number> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
     const peaks: number[] = [];
     const end = mic.now + QUIET_S;
     const off = mic.onFrame(f => {
@@ -38,6 +39,7 @@ export function listenForShots(
   signal: AbortSignal,
 ): Promise<Detection[]> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
     const detect = createShotDetector({thresholdDb: noiseFloorDb + SEARCH_ABOVE_FLOOR_DB, riseDb: SEARCH_RISE_DB});
     const found: Detection[] = [];
     const off = mic.onFrame(f => {

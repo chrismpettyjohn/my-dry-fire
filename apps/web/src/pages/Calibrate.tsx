@@ -36,6 +36,7 @@ export default function Calibrate() {
   onCleanup(stop);
 
   const begin = async () => {
+    if (controller) return;
     if (!existing() && !name().trim()) return setError('Give the weapon a name');
     setError('');
     setHeard([]);
