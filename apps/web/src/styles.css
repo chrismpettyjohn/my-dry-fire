@@ -240,3 +240,14 @@
 .shot-miss {
   color: var(--dk-text-3);
 }
+
+.mic-banner {
+  margin: 16px 0;
+}
+.mic-banner .dk-alert-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

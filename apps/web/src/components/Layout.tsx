@@ -2,12 +2,16 @@ import {UserMenu} from './UserMenu';
 import {me, token} from '../lib/api';
 import {reconnectDiscord} from '../lib/signin';
 import {createEffect, Show, type JSX} from 'solid-js';
-import {Brand, Container, Navbar} from '@ex-operato/design-kit';
 import {A, Navigate, type RouteSectionProps} from '@solidjs/router';
+import {ensureMicAccess, micAccess, requestMic} from '../lib/micPermission';
+import {Alert, Brand, Button, Container, Navbar} from '@ex-operato/design-kit';
 
 export function Layout(props: RouteSectionProps) {
   createEffect(() => {
     if (me()?.discordAppInstalled === false) reconnectDiscord();
+  });
+  createEffect(() => {
+    if (token()) void ensureMicAccess();
   });
   return (
     <Show when={token()} fallback={<Navigate href="/login" />}>
@@ -28,7 +32,32 @@ export function Layout(props: RouteSectionProps) {
       >
         <UserMenu />
       </Navbar>
-      <Container>{props.children as JSX.Element}</Container>
+      <Container>
+        <MicBanner />
+        {props.children as JSX.Element}
+      </Container>
+    </Show>
+  );
+}
+
+function MicBanner() {
+  return (
+    <Show when={micAccess() === 'prompt' || micAccess() === 'denied' || micAccess() === 'unsupported'}>
+      <Alert tone="warn" class="mic-banner">
+        <Show
+          when={micAccess() === 'prompt'}
+          fallback={
+            micAccess() === 'denied'
+              ? 'DryFire needs the microphone to hear your shots. Allow it in your browser’s site settings, then reload the page.'
+              : 'This browser can’t use the microphone. Open DryFire over HTTPS in a current browser.'
+          }
+        >
+          <span>DryFire needs the microphone to hear your shots.</span>
+          <Button size="sm" onClick={() => void requestMic()}>
+            Allow Microphone
+          </Button>
+        </Show>
+      </Alert>
     </Show>
   );
 }
