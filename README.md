@@ -2,7 +2,7 @@
 
 Dry fire practice with a shot timer that listens for your shots.
 
-- **Calibrate:** name a weapon, stay quiet for two seconds while DryFire measures the room, then dry fire five times. It saves a loudness threshold and how sharply your shots start.
+- **Calibrate:** name a weapon, stay quiet for two seconds while DryFire measures the room, then dry fire once on each of five beeps. Only the first sound after each beep counts, and it ignores everything for 3 seconds after that while you rack the slide or reset. It saves a loudness threshold and how sharply your shots start.
 - **Train:** pick a weapon, choose how many shots (1, 3, 5 or 10) and the random delay before each beep, then press play. Draw and fire when you hear the beep. The microphone times each shot from the beep.
 - **History:** every session and the time of each shot, with your average and best time, overall or per weapon.
 

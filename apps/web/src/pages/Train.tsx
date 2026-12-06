@@ -7,13 +7,14 @@ import {keepAwake} from '../lib/wakeLock';
 import {onRealtime} from '../lib/realtime';
 import {ShotList} from '../components/ShotList';
 import {LevelMeter} from '../components/LevelMeter';
-import {type DrillPhase, runDrill} from '../audio/drill';
+import {type DrillPhase, type DrillShot, runDrill} from '../audio/drill';
 import {createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {SHOT_COUNTS, type SessionDetail, type ShotInput, type TrainingStats, type Weapon} from '@dryfire/shared';
 import {DELAYS, type DelayKey, delayPref, setDelayPref, setShotsPref, setWeaponPref, shotsPref, weaponPref} from '../lib/prefs';
 import {Button, Cell, createAction, EmptyState, IconTile, ListSection, PageHead, Segmented, Stat, StatGrid} from '@ex-operato/design-kit';
 
 const SHOT_OPTIONS = SHOT_COUNTS.map(n => ({value: String(n), label: String(n)}));
+const toShot = (s: DrillShot): ShotInput => ({timeMs: s.timeMs, peakDb: s.peakDb});
 const DELAY_OPTIONS = (Object.keys(DELAYS) as DelayKey[]).map(k => ({value: k, label: DELAYS[k].label}));
 
 export default function Train() {
@@ -53,12 +54,22 @@ export default function Train() {
       try {
         result = await runDrill(
           m,
-          {weapon, shots: count, delayMinMs: delay.min, delayMaxMs: delay.max, onPhase: setPhase, onShot: (_, s) => setShots(list => [...list, s])},
+          {
+            levels: weapon,
+            noiseFloorDb: weapon.noiseFloorDb,
+            shots: count,
+            delayMinMs: delay.min,
+            delayMaxMs: delay.max,
+            onPhase: setPhase,
+            onShot: (_, s) => setShots(list => [...list, toShot(s)]),
+          },
           ctrl.signal,
-        ).catch(e => {
-          if (ctrl.signal.aborted) return shots();
-          throw e;
-        });
+        )
+          .then(list => list.map(toShot))
+          .catch(e => {
+            if (ctrl.signal.aborted) return shots();
+            throw e;
+          });
       } finally {
         m.close();
         release();
@@ -81,7 +92,9 @@ export default function Train() {
           {m => (
             <div class="drill">
               <div class={`drill-light ${phase()?.kind ?? 'waiting'}`} aria-live="assertive">
-                <span class="drill-cue">{phase()?.kind === 'fire' ? 'Fire!' : 'Wait for the beep'}</span>
+                <span class="drill-cue">
+                  {phase()?.kind === 'fire' ? 'Fire!' : phase()?.shot ? 'Reset, then wait for the beep' : 'Wait for the beep'}
+                </span>
                 <span class="drill-count">
                   Shot {Math.min(total(), (phase()?.shot ?? 0) + 1)} of {total()}
                 </span>

@@ -1,6 +1,5 @@
 import {BEEP_S, type Mic} from './mic';
-import type {Calibration, ShotInput} from '@dryfire/shared';
-import {createShotDetector, type Detection} from './detector';
+import {createShotDetector, type Detection, type DetectorLevels} from './detector';
 
 const BEEP_LISTEN_S = 0.5;
 const BEEP_ABOVE_FLOOR_DB = 12;
@@ -11,21 +10,29 @@ const FIRST_BEEP_EXTRA_S = 1;
 
 export type DrillPhase = {kind: 'waiting'; shot: number} | {kind: 'fire'; shot: number};
 
+export interface DrillShot {
+  timeMs: number | null;
+  peakDb: number | null;
+  riseDb: number | null;
+}
+
 export interface DrillOptions {
-  weapon: Calibration;
+  levels: DetectorLevels;
+  noiseFloorDb: number;
   shots: number;
   delayMinMs: number;
   delayMaxMs: number;
+  retryMisses?: boolean;
   onPhase: (p: DrillPhase) => void;
-  onShot: (index: number, shot: ShotInput) => void;
+  onShot: (index: number, shot: DrillShot) => void;
 }
 
-export function runDrill(mic: Mic, opts: DrillOptions, signal: AbortSignal): Promise<ShotInput[]> {
+export function runDrill(mic: Mic, opts: DrillOptions, signal: AbortSignal): Promise<DrillShot[]> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
-    const detect = createShotDetector(opts.weapon);
-    const beepDb = opts.weapon.noiseFloorDb + BEEP_ABOVE_FLOOR_DB;
-    const results: ShotInput[] = [];
+    const detect = createShotDetector(opts.levels);
+    const beepDb = opts.noiseFloorDb + BEEP_ABOVE_FLOOR_DB;
+    const results: DrillShot[] = [];
     let state: 'beep' | 'listening' = 'beep';
     let beepAt = 0;
     let heardAt: number | null = null;
@@ -50,9 +57,9 @@ export function runDrill(mic: Mic, opts: DrillOptions, signal: AbortSignal): Pro
     };
 
     const recordHit = (hit: Detection, t: number) =>
-      record({timeMs: Math.round((hit.t - start) * 1000), peakDb: Math.round(hit.peakDb * 10) / 10}, t);
+      record({timeMs: Math.round((hit.t - start) * 1000), peakDb: round1(hit.peakDb), riseDb: round1(hit.riseDb)}, t);
 
-    const record = (shot: ShotInput, t: number) => {
+    const record = (shot: DrillShot, t: number) => {
       opts.onShot(results.length, shot);
       results.push(shot);
       if (results.length < opts.shots) return schedule(t);
@@ -83,10 +90,15 @@ export function runDrill(mic: Mic, opts: DrillOptions, signal: AbortSignal): Pro
         return;
       }
       if (hit && hit.t >= armedFrom) recordHit(hit, f.t);
-      else if (f.t > deadline) record({timeMs: null, peakDb: null}, f.t);
+      else if (f.t > deadline) {
+        if (opts.retryMisses) schedule(f.t);
+        else record({timeMs: null, peakDb: null, riseDb: null}, f.t);
+      }
     });
 
     signal.addEventListener('abort', () => (off(), reject(signal.reason)), {once: true});
     schedule(mic.now + FIRST_BEEP_EXTRA_S);
   });
 }
+
+const round1 = (v: number) => Math.round(v * 10) / 10;

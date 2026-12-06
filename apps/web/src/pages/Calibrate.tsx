@@ -2,14 +2,14 @@ import {api} from '../lib/api';
 import {Mic} from '../audio/mic';
 import {db} from '../lib/format';
 import {setWeaponPref} from '../lib/prefs';
-import type {Detection} from '../audio/detector';
+import type {DrillPhase} from '../audio/drill';
 import {LevelMeter} from '../components/LevelMeter';
 import {refetchWeapons, weapons} from '../lib/weapons';
 import {useNavigate, useParams} from '@solidjs/router';
 import {createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {CALIBRATION_SHOTS, type Calibration, type Weapon} from '@dryfire/shared';
-import {deriveCalibration, listenForShots, measureNoiseFloor, QUIET_S} from '../audio/calibration';
 import {Button, Cell, createAction, ListSection, PageHead, Stat, StatGrid} from '@ex-operato/design-kit';
+import {deriveCalibration, type HeardShot, listenForShots, measureNoiseFloor, QUIET_S} from '../audio/calibration';
 
 type Step = 'name' | 'quiet' | 'shots' | 'review';
 
@@ -22,7 +22,8 @@ export default function Calibrate() {
   const [step, setStep] = createSignal<Step>('name');
   const [mic, setMic] = createSignal<Mic | null>(null);
   const [floor, setFloor] = createSignal<number | null>(null);
-  const [heard, setHeard] = createSignal<Detection[]>([]);
+  const [heard, setHeard] = createSignal<HeardShot[]>([]);
+  const [phase, setPhase] = createSignal<DrillPhase | null>(null);
   const [result, setResult] = createSignal<Calibration | null>(null);
   const {busy, error, setError, run} = createAction();
   let controller: AbortController | undefined;
@@ -41,6 +42,7 @@ export default function Calibrate() {
     setError('');
     setHeard([]);
     setResult(null);
+    setPhase(null);
     const ctrl = (controller = new AbortController());
     try {
       const m = await Mic.open();
@@ -50,7 +52,7 @@ export default function Calibrate() {
       const noise = await measureNoiseFloor(m, ctrl.signal);
       setFloor(noise);
       setStep('shots');
-      const shots = await listenForShots(m, noise, CALIBRATION_SHOTS, d => setHeard(h => [...h, d]), ctrl.signal);
+      const shots = await listenForShots(m, noise, CALIBRATION_SHOTS, {phase: setPhase, shot: d => setHeard(h => [...h, d])}, ctrl.signal);
       setResult(deriveCalibration(noise, shots));
       setStep('review');
     } catch (e) {
@@ -101,7 +103,10 @@ export default function Calibrate() {
           <ListSection title="How it works" foot={<Show when={error()}>{e => <span class="dk-error">{e()}</span>}</Show>}>
             <Cell title="1. Set up where you train" detail="Put this device where it will be during drills, with the volume up." />
             <Cell title="2. Stay quiet" detail={`DryFire listens to the room for ${QUIET_S} seconds.`} />
-            <Cell title={`3. Dry fire ${CALIBRATION_SHOTS} times`} detail="Make sure the weapon is unloaded. Reset the trigger between shots." />
+            <Cell
+              title={`3. Dry fire ${CALIBRATION_SHOTS} times`}
+              detail="Make sure the weapon is unloaded. Fire once on each beep, and reset between beeps. Only the first sound after each beep counts."
+            />
           </ListSection>
           <Button block onClick={() => void begin()}>
             Start Calibration
@@ -110,8 +115,8 @@ export default function Calibrate() {
 
         <Match when={step() === 'quiet' || step() === 'shots'}>
           <div class="calibrate">
-            <div class={`drill-light ${step() === 'shots' ? 'fire' : 'waiting'}`} aria-live="assertive">
-              <span class="drill-cue">{step() === 'quiet' ? 'Stay quiet…' : 'Dry fire now'}</span>
+            <div class={`drill-light ${step() === 'shots' && phase()?.kind === 'fire' ? 'fire' : 'waiting'}`} aria-live="assertive">
+              <span class="drill-cue">{calibrationCue(step(), phase(), heard().length)}</span>
               <span class="drill-count">
                 {step() === 'quiet' ? 'Listening to the room' : `${heard().length} of ${CALIBRATION_SHOTS} shots heard`}
               </span>
@@ -161,4 +166,10 @@ export default function Calibrate() {
       </Switch>
     </div>
   );
+}
+
+function calibrationCue(step: Step, phase: DrillPhase | null, heard: number) {
+  if (step === 'quiet') return 'Stay quiet…';
+  if (phase?.kind === 'fire') return 'Fire!';
+  return heard ? 'Reset, then wait for the beep' : 'Wait for the beep';
 }
