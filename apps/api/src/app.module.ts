@@ -12,7 +12,7 @@ import {ApiKitModule, AuthModule, DatabaseModule, NotificationModule, RealtimeMo
     DatabaseModule.forRoot({url: env.databaseUrl, schema, migrator}),
     NotificationModule.forRoot(),
     RealtimeModule.forRoot(),
-    AuthModule.forRoot({welcome: {title: 'Welcome to DryFire', body: 'Calibrate your weapon, then press play to start a drill.', url: '/'}}),
+    AuthModule.forRoot({welcome: {title: 'Welcome to MyDryFire', body: 'Calibrate your weapon, then press play to start a drill.', url: '/'}}),
     WeaponModule,
     SessionModule,
   ],

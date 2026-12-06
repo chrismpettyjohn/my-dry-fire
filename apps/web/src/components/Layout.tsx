@@ -20,7 +20,7 @@ export function Layout(props: RouteSectionProps) {
         tint="#ff6b1a"
         brand={
           <>
-            <Brand href="/" mark={<img src="/logo.svg" alt="" />} name="DryFire" />
+            <Brand href="/" mark={<img src="/logo.svg" alt="" />} name="MyDryFire" />
             <nav class="nav-links">
               <A href="/" end>
                 Train
@@ -48,11 +48,11 @@ function MicBanner() {
           when={micAccess() === 'prompt'}
           fallback={
             micAccess() === 'denied'
-              ? 'DryFire needs the microphone to hear your shots. Allow it in your browser’s site settings, then reload the page.'
-              : 'This browser can’t use the microphone. Open DryFire over HTTPS in a current browser.'
+              ? 'MyDryFire needs the microphone to hear your shots. Allow it in your browser’s site settings, then reload the page.'
+              : 'This browser can’t use the microphone. Open MyDryFire over HTTPS in a current browser.'
           }
         >
-          <span>DryFire needs the microphone to hear your shots.</span>
+          <span>MyDryFire needs the microphone to hear your shots.</span>
           <Button size="sm" onClick={() => void requestMic()}>
             Allow Microphone
           </Button>

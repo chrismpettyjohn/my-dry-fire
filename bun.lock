@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "dry-fire-training",
+      "name": "my-dry-fire",
       "devDependencies": {
         "eslint": "9",
         "eslint-plugin-perfectionist": "^5.14.0",

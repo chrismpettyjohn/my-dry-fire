@@ -18,8 +18,8 @@ const foot = (s: DiscordNotificationSettings | undefined) => {
   if (!s.available) return 'Discord DMs aren’t set up on this server yet. Alerts still appear under Notifications.';
   if (s.enabled && s.blocked)
     return <span class="dk-error">Discord wouldn’t deliver the DM. Check that you allow DMs from apps in Discord’s privacy settings.</span>;
-  if (s.enabled && !s.needsSignIn) return 'The DryFire bot sends you alerts as Discord DMs.';
-  return 'Get alerts as Discord DMs from the DryFire app.';
+  if (s.enabled && !s.needsSignIn) return 'The MyDryFire bot sends you alerts as Discord DMs.';
+  return 'Get alerts as Discord DMs from the MyDryFire app.';
 };
 
 export function NotificationSection() {

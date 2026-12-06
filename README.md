@@ -1,8 +1,8 @@
-# DryFire
+# MyDryFire
 
 Dry fire practice with a shot timer that listens for your shots.
 
-- **Calibrate:** name a weapon, stay quiet for two seconds while DryFire measures the room, then dry fire once on each of five beeps. Only the first sound after each beep counts, and it ignores everything for 3 seconds after that while you rack the slide or reset. It saves a loudness threshold and how sharply your shots start.
+- **Calibrate:** name a weapon, stay quiet for two seconds while MyDryFire measures the room, then dry fire once on each of five beeps. Only the first sound after each beep counts, and it ignores everything for 3 seconds after that while you rack the slide or reset. It saves a loudness threshold and how sharply your shots start.
 - **Train:** pick a weapon, choose how many shots (1, 3, 5 or 10) and the random delay before each beep, then press play. Draw and fire when you hear the beep. The microphone times each shot from the beep.
 - **History:** every session and the time of each shot, with your average and best time, overall or per weapon.
 
@@ -16,7 +16,7 @@ All of the listening happens in the browser:
 
 - An `AudioWorklet` reads the microphone in 128-sample blocks (about 3 ms) and reports each block's peak and RMS level, timestamped on the audio clock. Echo cancellation, noise suppression and auto gain are off, so the levels are the room's real levels.
 - A shot is a block that is louder than the weapon's threshold **and** rises above the previous 60 ms by at least the weapon's rise. Steady noise like talking or a fan doesn't count, even when it is loud.
-- The beep is scheduled on the same audio clock. Each shot is timed from the moment the microphone *hears* the beep, not from when it was scheduled, so speaker and microphone latency cancel out. If the beep isn't heard within 0.5 s (volume too low), DryFire uses the browser's latency estimate instead. Nothing counts as a shot until the beep has finished.
+- The beep is scheduled on the same audio clock. Each shot is timed from the moment the microphone *hears* the beep, not from when it was scheduled, so speaker and microphone latency cancel out. If the beep isn't heard within 0.5 s (volume too low), MyDryFire uses the browser's latency estimate instead. Nothing counts as a shot until the beep has finished.
 - A shot not heard within 5 s of the beep is recorded as missed.
 
 The API stores weapons (their calibration), sessions and individual shots. Browsers get a WebSocket at `/ws` that only says *what* changed, and the page refetches it.

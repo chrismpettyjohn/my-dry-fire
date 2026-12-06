@@ -58,14 +58,14 @@ export class Mic {
 
   static async open(): Promise<Mic> {
     if (!navigator.mediaDevices?.getUserMedia)
-      throw new Error('This browser can’t use the microphone. Open DryFire over HTTPS in a current browser.');
+      throw new Error('This browser can’t use the microphone. Open MyDryFire over HTTPS in a current browser.');
     const ctx = new AudioContext({latencyHint: 'interactive'});
     const resumed = ctx.resume();
     const stream = await navigator.mediaDevices
       .getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
       .catch((e: unknown) => {
         void ctx.close();
-        if (e instanceof DOMException && e.name === 'NotAllowedError') throw new Error('Allow microphone access so DryFire can hear your shots.');
+        if (e instanceof DOMException && e.name === 'NotAllowedError') throw new Error('Allow microphone access so MyDryFire can hear your shots.');
         throw e;
       });
     try {

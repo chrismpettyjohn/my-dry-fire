@@ -102,7 +102,7 @@ export default function Calibrate() {
           </Show>
           <ListSection title="How it works" foot={<Show when={error()}>{e => <span class="dk-error">{e()}</span>}</Show>}>
             <Cell title="1. Set up where you train" detail="Put this device where it will be during drills, with the volume up." />
-            <Cell title="2. Stay quiet" detail={`DryFire listens to the room for ${QUIET_S} seconds.`} />
+            <Cell title="2. Stay quiet" detail={`MyDryFire listens to the room for ${QUIET_S} seconds.`} />
             <Cell
               title={`3. Dry fire ${CALIBRATION_SHOTS} times`}
               detail="Make sure the weapon is unloaded. Fire once on each beep, and reset between beeps. Only the first sound after each beep counts."

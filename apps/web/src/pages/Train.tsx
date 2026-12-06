@@ -142,7 +142,7 @@ export default function Train() {
             title="Calibrate your first weapon"
             action={<Button href="/calibrate">Calibrate a Weapon</Button>}
           >
-            DryFire listens for your dry fire click. Calibrating teaches it what your weapon sounds like in your room.
+            MyDryFire listens for your dry fire click. Calibrating teaches it what your weapon sounds like in your room.
           </EmptyState>
         </Match>
 
