@@ -116,10 +116,9 @@ export default function Train() {
           {s => (
             <>
               <PageHead title="Session Complete" sub={s().weaponName} />
-              <StatGrid columns={3}>
+              <StatGrid columns={2}>
                 <Stat label="Average" value={secs(s().avgMs)} unit="s" />
                 <Stat label="Best" value={secs(s().bestMs)} unit="s" tone="ok" />
-                <Stat label="Shots heard" value={`${s().hitCount}/${s().shotCount}`} />
               </StatGrid>
               <ShotList shots={s().shots} />
               <div class="actions">

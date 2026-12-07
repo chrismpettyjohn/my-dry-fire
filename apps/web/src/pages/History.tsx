@@ -63,11 +63,10 @@ export default function History() {
 
       <Show when={stats()}>
         {s => (
-          <StatGrid columns={4}>
+          <StatGrid columns={3}>
             <Stat label="Average shot" value={secs(s().avgMs)} unit="s" />
             <Stat label="Best shot" value={secs(s().bestMs)} unit="s" />
             <Stat label="Sessions" value={s().sessions} />
-            <Stat label="Shots heard" value={`${s().hits}/${s().shots}`} />
           </StatGrid>
         )}
       </Show>

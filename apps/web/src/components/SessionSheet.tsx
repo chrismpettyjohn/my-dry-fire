@@ -28,10 +28,9 @@ export function SessionSheet(props: {id: string | null; onClose: () => void; onD
       <Show when={session()}>
         {s => (
           <>
-            <StatGrid columns={3}>
+            <StatGrid columns={2}>
               <Stat label="Average" value={secs(s().avgMs)} unit="s" />
               <Stat label="Best" value={secs(s().bestMs)} unit="s" />
-              <Stat label="Shots heard" value={`${s().hitCount}/${s().shotCount}`} />
             </StatGrid>
             <ListSection>
               <Cell title="Weapon" value={s().weaponName} />
