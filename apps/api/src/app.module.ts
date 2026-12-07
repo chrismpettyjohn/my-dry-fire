@@ -10,7 +10,7 @@ import {ApiKitModule, AuthModule, DatabaseModule, NotificationModule, RealtimeMo
   imports: [
     ApiKitModule.forRoot(kitOptions),
     DatabaseModule.forRoot({url: env.databaseUrl, schema, migrator}),
-    NotificationModule.forRoot(),
+    NotificationModule.forRoot({discordDm: false}),
     RealtimeModule.forRoot(),
     AuthModule.forRoot({welcome: {title: 'Welcome to MyDryFire', body: 'Calibrate your weapon, then press play to start a drill.', url: '/'}}),
     WeaponModule,

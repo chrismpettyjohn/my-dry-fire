@@ -1,4 +1,6 @@
 import {kitOptionsFromEnv, readKitEnv} from '@ex-operato/api-kit';
 
 export const env = readKitEnv({port: 3002, webUrl: 'http://localhost:5175'});
-export const kitOptions = kitOptionsFromEnv(env, 'MyDryFire', {embedColor: 0xff6b1a});
+
+const base = kitOptionsFromEnv(env, 'MyDryFire');
+export const kitOptions = {...base, discord: {...base.discord, botSecret: undefined}};

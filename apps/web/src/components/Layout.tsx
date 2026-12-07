@@ -1,15 +1,11 @@
+import {token} from '../lib/api';
 import {UserMenu} from './UserMenu';
-import {me, token} from '../lib/api';
-import {reconnectDiscord} from '../lib/signin';
 import {createEffect, Show, type JSX} from 'solid-js';
 import {A, Navigate, type RouteSectionProps} from '@solidjs/router';
 import {ensureMicAccess, micAccess, requestMic} from '../lib/micPermission';
 import {Alert, Brand, Button, Container, Navbar} from '@ex-operato/design-kit';
 
 export function Layout(props: RouteSectionProps) {
-  createEffect(() => {
-    if (me()?.discordAppInstalled === false) reconnectDiscord();
-  });
   createEffect(() => {
     if (token()) void ensureMicAccess();
   });

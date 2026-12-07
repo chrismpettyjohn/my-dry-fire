@@ -41,7 +41,7 @@ export default function Notifications() {
       <Show when={error()}>
         <p class="dk-error">{error()}</p>
       </Show>
-      <ListSection foot="Marking a notification as read removes its Discord DM. It stays here in your history.">
+      <ListSection>
         <For each={items()} fallback={<Cell detail="No notifications yet." />}>
           {n => (
             <Cell

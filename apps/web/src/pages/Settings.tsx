@@ -5,7 +5,6 @@ import type {Weapon} from '@dryfire/shared';
 import {Glyph, TILE} from '../components/icons';
 import {createSignal, For, Show} from 'solid-js';
 import {refetchWeapons, weapons} from '../lib/weapons';
-import {NotificationSection} from '../components/NotificationSection';
 import {ActionSheet, Cell, createAction, FormSheet, formValue, IconTile, ListSection, PageHead, Row} from '@ex-operato/design-kit';
 
 export default function Settings() {
@@ -52,8 +51,6 @@ export default function Settings() {
           Calibrate a Weapon
         </Cell>
       </ListSection>
-
-      <NotificationSection />
 
       <ActionSheet
         open={!!picked()}
