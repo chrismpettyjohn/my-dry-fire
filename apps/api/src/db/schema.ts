@@ -1,4 +1,5 @@
 import {userColumns} from '@ex-operato/api-kit';
+import type {SoundSignature} from '@dryfire/shared';
 import {index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -20,6 +21,7 @@ export const weapons = pgTable(
     thresholdDb: real('threshold_db').notNull(),
     riseDb: real('rise_db').notNull(),
     peaksDb: jsonb('peaks_db').$type<number[]>().notNull(),
+    sound: jsonb('sound').$type<SoundSignature>().notNull(),
     calibratedAt: at('calibrated_at').notNull().defaultNow(),
     createdAt: at('created_at').notNull().defaultNow(),
   },

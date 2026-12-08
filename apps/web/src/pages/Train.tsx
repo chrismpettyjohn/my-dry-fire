@@ -7,7 +7,7 @@ import {keepAwake} from '../lib/wakeLock';
 import {onRealtime} from '../lib/realtime';
 import {ShotList} from '../components/ShotList';
 import {LevelMeter} from '../components/LevelMeter';
-import {type DrillPhase, type DrillShot, runDrill} from '../audio/drill';
+import {type DrillPhase, type DrillShot, runDrill, shotPicker} from '../audio/drill';
 import {createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {SHOT_COUNTS, type SessionDetail, type ShotInput, type TrainingStats, type Weapon} from '@dryfire/shared';
 import {DELAYS, type DelayKey, delayPref, setDelayPref, setShotsPref, setWeaponPref, shotsPref, weaponPref} from '../lib/prefs';
@@ -60,6 +60,7 @@ export default function Train() {
             shots: count,
             delayMinMs: delay.min,
             delayMaxMs: delay.max,
+            picker: shotPicker(weapon.sound),
             onPhase: setPhase,
             onShot: (_, s) => setShots(list => [...list, toShot(s)]),
           },
@@ -84,6 +85,9 @@ export default function Train() {
     });
 
   const lastTime = () => shots().at(-1)?.timeMs;
+
+  const removeShot = (session: SessionDetail, index: number) =>
+    run(async () => setSaved(await api<SessionDetail>(`/sessions/${session.id}/shots/${index}`, {method: 'DELETE'})));
 
   return (
     <div>
@@ -120,7 +124,8 @@ export default function Train() {
                 <Stat label="Average" value={secs(s().avgMs)} unit="s" />
                 <Stat label="Best" value={secs(s().bestMs)} unit="s" tone="ok" />
               </StatGrid>
-              <ShotList shots={s().shots} />
+              <ShotList shots={s().shots} onRemove={i => void removeShot(s(), i)} busy={busy()} />
+              <Show when={error()}>{e => <p class="dk-error">{e()}</p>}</Show>
               <div class="actions">
                 <Button onClick={() => setSaved(null)}>Done</Button>
                 <Button variant="gray" href="/history">

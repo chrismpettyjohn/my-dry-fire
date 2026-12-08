@@ -2,8 +2,8 @@ import {DB, type Db} from '../db/db.module';
 import {sessions, shots} from '../db/schema';
 import {RealtimeService} from '@ex-operato/api-kit';
 import {WeaponService} from '../weapon/weapon.service';
-import {Inject, Injectable, NotFoundException} from '@nestjs/common';
 import {and, asc, count, desc, eq, lt, min, or, sql} from 'drizzle-orm';
+import {ConflictException, Inject, Injectable, NotFoundException} from '@nestjs/common';
 import {
   type CreateSessionInput,
   type SessionDetail,
@@ -19,6 +19,16 @@ type SessionRow = typeof sessions.$inferSelect;
 const before = (c: {startedAt: string; id: string}) => {
   const at = new Date(c.startedAt);
   return or(lt(sessions.startedAt, at), and(eq(sessions.startedAt, at), lt(sessions.id, c.id)));
+};
+
+const totals = (list: {timeMs: number | null}[]) => {
+  const times = list.map(s => s.timeMs).filter((t): t is number => t !== null);
+  return {
+    shotCount: list.length,
+    hitCount: times.length,
+    avgMs: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
+    bestMs: times.length ? Math.min(...times) : null,
+  };
 };
 
 const toSummary = (r: SessionRow): SessionSummary => ({
@@ -69,7 +79,6 @@ export class SessionService {
 
   async create(userId: string, input: CreateSessionInput): Promise<SessionDetail> {
     const weapon = await this.weapons.get(userId, input.weaponId);
-    const times = input.shots.map(s => s.timeMs).filter((t): t is number => t !== null);
     const id = await this.db.transaction(async tx => {
       const [row] = await tx
         .insert(sessions)
@@ -80,14 +89,31 @@ export class SessionService {
           startedAt: new Date(input.startedAt),
           delayMinMs: input.delayMinMs,
           delayMaxMs: input.delayMaxMs,
-          shotCount: input.shots.length,
-          hitCount: times.length,
-          avgMs: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
-          bestMs: times.length ? Math.min(...times) : null,
+          ...totals(input.shots),
         })
         .returning({id: sessions.id});
       await tx.insert(shots).values(input.shots.map((s, index) => ({sessionId: row!.id, index, timeMs: s.timeMs, peakDb: s.peakDb})));
       return row!.id;
+    });
+    this.changed(userId);
+    return this.detail(userId, id);
+  }
+
+  async removeShot(userId: string, id: string, index: number): Promise<SessionDetail> {
+    await this.db.transaction(async tx => {
+      const [row] = await tx
+        .select({id: sessions.id})
+        .from(sessions)
+        .where(and(eq(sessions.id, id), eq(sessions.userId, userId)))
+        .for('update');
+      if (!row) throw new NotFoundException('Session not found');
+      const list = await tx.select({timeMs: shots.timeMs, peakDb: shots.peakDb}).from(shots).where(eq(shots.sessionId, id)).orderBy(asc(shots.index));
+      if (index >= list.length) throw new NotFoundException('Shot not found');
+      if (list.length === 1) throw new ConflictException('This is the only shot. Delete the session instead.');
+      const kept = list.filter((_, i) => i !== index);
+      await tx.delete(shots).where(eq(shots.sessionId, id));
+      await tx.insert(shots).values(kept.map((s, i) => ({sessionId: id, index: i, timeMs: s.timeMs, peakDb: s.peakDb})));
+      await tx.update(sessions).set(totals(kept)).where(eq(sessions.id, id));
     });
     this.changed(userId);
     return this.detail(userId, id);

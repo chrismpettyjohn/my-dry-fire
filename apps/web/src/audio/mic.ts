@@ -1,16 +1,30 @@
 const WORKLET = `
 class DryFireMeter extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.last = 0;
+  }
   process(inputs) {
     const ch = inputs[0] && inputs[0][0];
     if (ch && ch.length) {
       let peak = 0;
       let sum = 0;
+      let diff = 0;
+      let crossings = 0;
+      let prev = this.last;
       for (let i = 0; i < ch.length; i++) {
-        const v = Math.abs(ch[i]);
+        const x = ch[i];
+        const v = Math.abs(x);
         if (v > peak) peak = v;
-        sum += v * v;
+        sum += x * x;
+        const d = x - prev;
+        diff += d * d;
+        if ((x >= 0) !== (prev >= 0)) crossings++;
+        prev = x;
       }
-      this.port.postMessage({t: currentTime, peak, rms: Math.sqrt(sum / ch.length)});
+      this.last = prev;
+      const n = ch.length;
+      this.port.postMessage({t: currentTime, peak, rms: Math.sqrt(sum / n), hf: Math.sqrt(diff / n), zcr: crossings / n});
     }
     return true;
   }
@@ -29,7 +43,11 @@ export interface Frame {
   t: number;
   peakDb: number;
   rmsDb: number;
+  brightDb: number;
+  zcr: number;
 }
+
+type RawFrame = {t: number; peak: number; rms: number; hf: number; zcr: number};
 
 type FrameListener = (f: Frame) => void;
 
@@ -74,7 +92,7 @@ export class Mic {
       await ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
       const mic = new Mic(ctx, stream);
       const node = new AudioWorkletNode(ctx, 'dryfire-meter', {numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit'});
-      node.port.onmessage = (e: MessageEvent<{t: number; peak: number; rms: number}>) => mic.emit(e.data);
+      node.port.onmessage = (e: MessageEvent<RawFrame>) => mic.emit(e.data);
       const mute = ctx.createGain();
       mute.gain.value = 0;
       ctx.createMediaStreamSource(stream).connect(node).connect(mute).connect(ctx.destination);
@@ -120,8 +138,14 @@ export class Mic {
     void this.ctx.close();
   }
 
-  private emit(raw: {t: number; peak: number; rms: number}) {
-    const frame = {t: raw.t, peakDb: toDb(raw.peak), rmsDb: toDb(raw.rms)};
+  private emit(raw: RawFrame) {
+    const frame = {
+      t: raw.t,
+      peakDb: toDb(raw.peak),
+      rmsDb: toDb(raw.rms),
+      brightDb: raw.rms > 0 && raw.hf > 0 ? 20 * Math.log10(raw.hf / raw.rms) : SILENCE_DB,
+      zcr: raw.zcr,
+    };
     for (const l of this.listeners) l(frame);
   }
 }

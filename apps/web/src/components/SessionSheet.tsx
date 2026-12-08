@@ -5,8 +5,8 @@ import {createResource, Show} from 'solid-js';
 import type {SessionDetail} from '@dryfire/shared';
 import {Cell, createAction, ListSection, Sheet, Stat, StatGrid} from '@ex-operato/design-kit';
 
-export function SessionSheet(props: {id: string | null; onClose: () => void; onDeleted: () => void}) {
-  const [fetched] = createResource(
+export function SessionSheet(props: {id: string | null; onClose: () => void; onChanged: () => void}) {
+  const [fetched, {mutate}] = createResource(
     () => props.id,
     id => api<SessionDetail>(`/sessions/${id}`),
   );
@@ -16,10 +16,16 @@ export function SessionSheet(props: {id: string | null; onClose: () => void; onD
   };
   const {busy, error, run} = createAction();
 
+  const removeShot = (id: string, index: number) =>
+    run(async () => {
+      mutate(await api<SessionDetail>(`/sessions/${id}/shots/${index}`, {method: 'DELETE'}));
+      props.onChanged();
+    });
+
   const remove = (id: string) =>
     run(async () => {
       await api(`/sessions/${id}`, {method: 'DELETE'});
-      props.onDeleted();
+      props.onChanged();
       props.onClose();
     });
 
@@ -36,7 +42,7 @@ export function SessionSheet(props: {id: string | null; onClose: () => void; onD
               <Cell title="Weapon" value={s().weaponName} />
               <Cell title="Delay before beep" value={`${s().delayMinMs / 1000}–${s().delayMaxMs / 1000}s`} />
             </ListSection>
-            <ShotList shots={s().shots} />
+            <ShotList shots={s().shots} onRemove={i => void removeShot(s().id, i)} busy={busy()} />
             <ListSection foot={<Show when={error()}>{e => <span class="dk-error">{e()}</span>}</Show>}>
               <Cell danger disabled={busy()} onClick={() => props.id && void remove(props.id)}>
                 Delete Session

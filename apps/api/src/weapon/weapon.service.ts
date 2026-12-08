@@ -14,6 +14,7 @@ const toWeapon = (r: WeaponRow): Weapon => ({
   thresholdDb: r.thresholdDb,
   riseDb: r.riseDb,
   peaksDb: r.peaksDb,
+  sound: r.sound,
   calibratedAt: r.calibratedAt.toISOString(),
   createdAt: r.createdAt.toISOString(),
 });

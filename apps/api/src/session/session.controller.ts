@@ -1,6 +1,6 @@
 import {SessionService} from './session.service';
 import {UserId, ZodBody, ZodQuery} from '@ex-operato/api-kit';
-import {Controller, Delete, Get, Param, ParseUUIDPipe, Post} from '@nestjs/common';
+import {Controller, Delete, Get, Param, NotFoundException, ParseIntPipe, ParseUUIDPipe, Post} from '@nestjs/common';
 import {CreateSessionInput, type SessionDetail, type SessionsPage, SessionsQuery, StatsQuery, type TrainingStats} from '@dryfire/shared';
 
 @Controller()
@@ -26,6 +26,16 @@ export class SessionController {
   async remove(@UserId() u: string, @Param('id', ParseUUIDPipe) id: string) {
     await this.sessions.remove(u, id);
     return {ok: true};
+  }
+
+  @Delete('sessions/:id/shots/:index')
+  removeShot(
+    @UserId() u: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('index', new ParseIntPipe({exceptionFactory: () => new NotFoundException('Shot not found')})) index: number,
+  ): Promise<SessionDetail> {
+    if (index < 0) throw new NotFoundException('Shot not found');
+    return this.sessions.removeShot(u, id, index);
   }
 
   @Get('stats')

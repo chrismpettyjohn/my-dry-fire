@@ -91,7 +91,7 @@ export default function History() {
         </Button>
       </Show>
 
-      <SessionSheet id={open()} onClose={() => setOpen(null)} onDeleted={refresh} />
+      <SessionSheet id={open()} onClose={() => setOpen(null)} onChanged={refresh} />
     </div>
   );
 }
