@@ -3,7 +3,6 @@ import {api, setToken} from '../lib/api';
 import {OAUTH_STATE_KEY} from '../lib/signin';
 import {storage} from '@ex-operato/design-kit';
 import type {AuthResponse} from '@dryfire/shared';
-import {refetchUnread} from '../lib/notifications';
 import {useNavigate, useSearchParams} from '@solidjs/router';
 
 export default function AuthCallback() {
@@ -19,7 +18,6 @@ export default function AuthCallback() {
     try {
       const r = await api<AuthResponse>('/auth/discord', {body: {code: params.code}});
       setToken(r.token);
-      void refetchUnread();
       nav('/', {replace: true});
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Discord sign-in failed.');

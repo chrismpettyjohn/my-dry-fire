@@ -59,5 +59,3 @@ export const shots = pgTable(
   },
   t => [primaryKey({columns: [t.sessionId, t.index]})],
 );
-
-export {notificationDeliveries, notifications} from '@ex-operato/api-kit';

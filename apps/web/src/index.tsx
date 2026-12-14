@@ -9,13 +9,10 @@ import Calibrate from './pages/Calibrate';
 import {Layout} from './components/Layout';
 import {watchWeapons} from './lib/weapons';
 import {startRealtime} from './lib/realtime';
-import {watchUnread} from './lib/notifications';
 import AuthCallback from './pages/AuthCallback';
-import Notifications from './pages/Notifications';
 import {Navigate, Route, Router} from '@solidjs/router';
 
 startRealtime();
-watchUnread();
 watchWeapons();
 
 render(
@@ -28,7 +25,6 @@ render(
         <Route path="/calibrate/:id?" component={Calibrate} />
         <Route path="/history" component={History} />
         <Route path="/settings" component={Settings} />
-        <Route path="/notifications" component={Notifications} />
         <Route path="*" component={() => <Navigate href="/" />} />
       </Route>
     </Router>

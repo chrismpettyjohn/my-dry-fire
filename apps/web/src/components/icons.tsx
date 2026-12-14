@@ -1,7 +1,6 @@
-import {Icon, svgIcon, type GradientName} from '@ex-operato/design-kit';
+import {svgIcon, type GradientName} from '@ex-operato/design-kit';
 
 export const Glyph = {
-  bell: Icon.bell,
   target: () =>
     svgIcon(
       <>
@@ -14,5 +13,4 @@ export const Glyph = {
 
 export const TILE = {
   weapons: 'orange',
-  notifications: 'red',
 } as const satisfies Record<string, GradientName>;
