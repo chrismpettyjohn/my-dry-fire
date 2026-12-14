@@ -1,5 +1,5 @@
 import {userColumns} from '@ex-operato/api-kit';
-import type {SoundSignature} from '@dryfire/shared';
+import type {HolsterCalibration, ShotCalibration} from '@dryfire/shared';
 import {index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -18,11 +18,11 @@ export const weapons = pgTable(
     userId: userRef(),
     name: text('name').notNull(),
     noiseFloorDb: real('noise_floor_db').notNull(),
-    thresholdDb: real('threshold_db').notNull(),
-    riseDb: real('rise_db').notNull(),
-    peaksDb: jsonb('peaks_db').$type<number[]>().notNull(),
-    sound: jsonb('sound').$type<SoundSignature>().notNull(),
-    calibratedAt: at('calibrated_at').notNull().defaultNow(),
+    roomAt: at('room_at').notNull().defaultNow(),
+    holster: jsonb('holster').$type<HolsterCalibration>(),
+    holsterAt: at('holster_at'),
+    shot: jsonb('shot').$type<ShotCalibration>(),
+    shotAt: at('shot_at'),
     createdAt: at('created_at').notNull().defaultNow(),
   },
   t => [uniqueIndex('weapons_user_name_idx').on(t.userId, t.name)],

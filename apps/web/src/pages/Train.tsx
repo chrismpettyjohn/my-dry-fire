@@ -7,6 +7,7 @@ import {keepAwake} from '../lib/wakeLock';
 import {onRealtime} from '../lib/realtime';
 import {ShotList} from '../components/ShotList';
 import {LevelMeter} from '../components/LevelMeter';
+import {detectorLevels, roomTooLoud, signatureOf} from '../audio/calibration';
 import {type DrillPhase, type DrillShot, runDrill, shotPicker} from '../audio/drill';
 import {createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {SHOT_COUNTS, type SessionDetail, type ShotInput, type TrainingStats, type Weapon} from '@dryfire/shared';
@@ -16,6 +17,14 @@ import {Button, Cell, createAction, EmptyState, IconTile, ListSection, PageHead,
 const SHOT_OPTIONS = SHOT_COUNTS.map(n => ({value: String(n), label: String(n)}));
 const toShot = (s: DrillShot): ShotInput => ({timeMs: s.timeMs, peakDb: s.peakDb});
 const DELAY_OPTIONS = (Object.keys(DELAYS) as DelayKey[]).map(k => ({value: k, label: DELAYS[k].label}));
+
+function calibrationGap(w: Weapon) {
+  if (!w.shot)
+    return w.holster ? 'Calibrate the shot to train with this weapon.' : 'Calibrate the holster, then the shot, to train with this weapon.';
+  if (!w.holster) return 'Calibrate the holster so drawing and holstering aren’t taken for shots.';
+  if (roomTooLoud(w.room.noiseFloorDb, w.shot)) return 'The room was loud at the last check. Recheck it, or recalibrate the shot.';
+  return null;
+}
 
 export default function Train() {
   const selected = () => weapons()?.find(w => w.id === weaponPref()) ?? weapons()?.[0];
@@ -40,6 +49,8 @@ export default function Train() {
 
   const start = (weapon: Weapon) =>
     run(async () => {
+      const shot = weapon.shot;
+      if (!shot) return;
       const count = Number(shotsPref());
       const delay = DELAYS[delayPref()];
       setSaved(null);
@@ -55,12 +66,12 @@ export default function Train() {
         result = await runDrill(
           m,
           {
-            levels: weapon,
-            noiseFloorDb: weapon.noiseFloorDb,
+            levels: detectorLevels(weapon.room.noiseFloorDb, shot),
+            noiseFloorDb: weapon.room.noiseFloorDb,
             shots: count,
             delayMinMs: delay.min,
             delayMaxMs: delay.max,
-            picker: shotPicker(weapon.sound),
+            picker: shotPicker(signatureOf(weapon.holster, shot), shot.minDrawMs),
             onPhase: setPhase,
             onShot: (_, s) => setShots(list => [...list, toShot(s)]),
           },
@@ -85,6 +96,10 @@ export default function Train() {
     });
 
   const lastTime = () => shots().at(-1)?.timeMs;
+  const threshold = () => {
+    const w = selected();
+    return w?.shot ? detectorLevels(w.room.noiseFloorDb, w.shot).thresholdDb : undefined;
+  };
 
   const removeShot = (session: SessionDetail, index: number) =>
     run(async () => setSaved(await api<SessionDetail>(`/sessions/${session.id}/shots/${index}`, {method: 'DELETE'})));
@@ -107,7 +122,7 @@ export default function Train() {
                 <span class="drill-last-value">{lastTime() === undefined ? '—' : lastTime() === null ? 'Missed' : `${secs(lastTime())}s`}</span>
                 <span class="drill-last-label">Last shot</span>
               </div>
-              <LevelMeter mic={m()} thresholdDb={selected()?.thresholdDb} />
+              <LevelMeter mic={m()} thresholdDb={threshold()} />
               <ShotList shots={shots()} total={total()} />
               <Button block variant="gray" onClick={() => controller?.abort()}>
                 {shots().length ? 'Stop and Save' : 'Stop'}
@@ -175,9 +190,16 @@ export default function Train() {
                 />
               </ListSection>
 
-              <button type="button" class="play" disabled={busy()} onClick={() => void start(w())} aria-label="Start training">
+              <button type="button" class="play" disabled={busy() || !w().shot} onClick={() => void start(w())} aria-label="Start training">
                 {Glyph.play()}
               </button>
+              <Show when={calibrationGap(w())}>
+                {gap => (
+                  <p class="calibrate-link">
+                    <span class="dk-tone-warn">{gap()}</span> <a href={`/calibrate/${w().id}`}>Calibrate {w().name}</a>
+                  </p>
+                )}
+              </Show>
 
               <Show when={stats()}>
                 {st => (

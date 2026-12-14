@@ -1,4 +1,10 @@
-import type {SoundFeatures, SoundProfile, SoundSignature} from '@dryfire/shared';
+import type {SoundFeatures, SoundProfile} from '@dryfire/shared';
+
+export interface SoundSignature {
+  shot: SoundProfile;
+  draw: SoundProfile | null;
+  tuck: SoundProfile | null;
+}
 
 const FEATURES = ['peakDb', 'durationMs', 'brightDb', 'zcr'] as const;
 
@@ -17,7 +23,7 @@ export function profileOf(sounds: SoundFeatures[]): SoundProfile | null {
   return {n, mean: round(mean), sd: round(sd)};
 }
 
-export function fit(p: SoundProfile, f: SoundFeatures) {
+function fit(p: SoundProfile, f: SoundFeatures) {
   let ll = 0;
   for (const k of FEATURES) {
     const sd = Math.max(MIN_SD[k], p.sd[k]);
@@ -27,8 +33,20 @@ export function fit(p: SoundProfile, f: SoundFeatures) {
   return ll;
 }
 
+export const hasHolster = (sig: SoundSignature) => !!(sig.draw || sig.tuck);
+
+function holsterFit(sig: SoundSignature, f: SoundFeatures) {
+  const fits = [sig.draw, sig.tuck].filter(p => p !== null).map(p => fit(p, f));
+  return fits.length ? Math.max(...fits) : null;
+}
+
 export function shotMargin(sig: SoundSignature, f: SoundFeatures) {
-  return sig.holster ? fit(sig.shot, f) - fit(sig.holster, f) : 0;
+  const holster = holsterFit(sig, f);
+  return holster === null ? 0 : fit(sig.shot, f) - holster;
+}
+
+export function shotLikeness(sig: SoundSignature, f: SoundFeatures) {
+  return fit(sig.shot, f) - (holsterFit(sig, f) ?? 0);
 }
 
 const round = (f: SoundFeatures) => featureMap(k => Math.round(f[k] * 1000) / 1000);

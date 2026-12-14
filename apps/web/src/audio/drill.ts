@@ -1,6 +1,5 @@
-import {shotMargin} from './profile';
 import {BEEP_S, type Mic} from './mic';
-import type {SoundSignature} from '@dryfire/shared';
+import {hasHolster, shotMargin, type SoundSignature} from './profile';
 import {createShotDetector, type Detection, type DetectorLevels} from './detector';
 
 const BEEP_LISTEN_S = 0.5;
@@ -33,14 +32,14 @@ export interface ShotPicker {
 
 const FIRST_SOUND: ShotPicker = {score: () => 0, minDelayS: 0, settleS: 0};
 
-export function shotPicker(sound: SoundSignature): ShotPicker {
+export function shotPicker(sound: SoundSignature, minDrawMs: number): ShotPicker {
   return {
     score: d => {
       const margin = shotMargin(sound, d);
       return margin >= 0 ? margin : null;
     },
-    minDelayS: (sound.minDrawMs ?? 0) / 1000,
-    settleS: sound.holster ? SETTLE_S : 0,
+    minDelayS: minDrawMs / 1000,
+    settleS: hasHolster(sound) ? SETTLE_S : 0,
   };
 }
 
@@ -52,6 +51,7 @@ export interface DrillOptions {
   delayMaxMs: number;
   picker?: ShotPicker;
   retryMisses?: boolean;
+  listenS?: number;
   onPhase: (p: DrillPhase) => void;
   onShot: (index: number, shot: DrillShot) => void;
 }
@@ -137,7 +137,7 @@ export function runDrill(mic: Mic, opts: DrillOptions, signal: AbortSignal): Pro
         if (heardAt === null && f.t <= beepAt + BEEP_LISTEN_S) return;
         start = heardAt ?? beepAt + mic.latencyEstimate;
         armedFrom = start + BEEP_S + LOCKOUT_PAD_S;
-        deadline = start + SHOT_TIMEOUT_S;
+        deadline = start + (opts.listenS ?? SHOT_TIMEOUT_S);
         state = 'listening';
         for (const e of early) consider(e);
         return settle(f.t);

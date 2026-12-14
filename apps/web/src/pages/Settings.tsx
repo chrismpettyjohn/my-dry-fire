@@ -1,5 +1,5 @@
 import {api} from '../lib/api';
-import {day, db} from '../lib/format';
+import {day} from '../lib/format';
 import {useNavigate} from '@solidjs/router';
 import type {Weapon} from '@dryfire/shared';
 import {Glyph, TILE} from '../components/icons';
@@ -37,16 +37,15 @@ export default function Settings() {
           </Row>
         }
         foot={
-          <Show when={error()} fallback="Recalibrate if you train somewhere new or shots are being missed.">
+          <Show
+            when={error()}
+            fallback="Recheck the room if you train somewhere new. Recalibrate the holster or shot on its own if one is being mistaken for the other."
+          >
             {e => <span class="dk-error">{e()}</span>}
           </Show>
         }
       >
-        <For each={weapons()}>
-          {w => (
-            <Cell chevron onClick={() => setPicked(w)} title={w.name} detail={`Calibrated ${day(w.calibratedAt)} · threshold ${db(w.thresholdDb)}`} />
-          )}
-        </For>
+        <For each={weapons()}>{w => <Cell chevron onClick={() => setPicked(w)} title={w.name} detail={calibrationStatus(w)} />}</For>
         <Cell action onClick={() => nav('/calibrate')}>
           Calibrate a Weapon
         </Cell>
@@ -57,7 +56,7 @@ export default function Settings() {
         onClose={() => setPicked(null)}
         title={picked()?.name}
         actions={[
-          {label: 'Recalibrate', run: () => nav(`/calibrate/${picked()!.id}`)},
+          {label: 'Calibrate', run: () => nav(`/calibrate/${picked()!.id}`)},
           {label: 'Rename', run: () => setRenaming(picked())},
           {label: 'Delete', danger: true, run: () => void remove(picked()!)},
         ]}
@@ -70,4 +69,11 @@ export default function Settings() {
       </FormSheet>
     </div>
   );
+}
+
+function calibrationStatus(w: Weapon) {
+  if (!w.holster) return 'Holster not calibrated';
+  if (!w.shot) return 'Shot not calibrated';
+  const latest = [w.room.calibratedAt, w.holster.calibratedAt, w.shot.calibratedAt].sort().at(-1)!;
+  return `Calibrated ${day(latest)}`;
 }

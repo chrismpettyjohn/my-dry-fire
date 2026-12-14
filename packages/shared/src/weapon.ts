@@ -1,5 +1,6 @@
 import {z} from 'zod';
 
+export const CALIBRATION_HOLSTERS = 5;
 export const CALIBRATION_SHOTS = 5;
 export const CALIBRATION_DRAWS = 5;
 
@@ -20,36 +21,43 @@ export const SoundProfile = z.object({
 });
 export type SoundProfile = z.infer<typeof SoundProfile>;
 
-export const SoundSignature = z.object({
-  shot: SoundProfile,
-  holster: SoundProfile.nullable(),
-  minDrawMs: z.number().int().min(0).max(5000).nullable(),
-  fastestDrawMs: z.number().int().min(0).max(10_000).nullable(),
-});
-export type SoundSignature = z.infer<typeof SoundSignature>;
+export const RoomCalibration = z.object({noiseFloorDb: Db});
+export type RoomCalibration = z.infer<typeof RoomCalibration>;
 
-export const Calibration = z.object({
-  noiseFloorDb: Db,
-  thresholdDb: Db,
-  riseDb: z.number().finite().min(0).max(120),
+export const HolsterCalibration = z.object({draw: SoundProfile.nullable(), tuck: SoundProfile.nullable()});
+export type HolsterCalibration = z.infer<typeof HolsterCalibration>;
+
+export const ShotCalibration = z.object({
   peaksDb: z.array(Db).min(1).max(20),
-  sound: SoundSignature,
+  riseDb: z.number().finite().min(0).max(120),
+  profile: SoundProfile,
+  fastestDrawMs: z.number().int().min(0).max(10_000),
+  minDrawMs: z.number().int().min(0).max(5000),
 });
-export type Calibration = z.infer<typeof Calibration>;
+export type ShotCalibration = z.infer<typeof ShotCalibration>;
 
 const WeaponName = z.string().trim().min(1, 'Give the weapon a name').max(60);
 
-export const CreateWeaponInput = z.object({name: WeaponName, calibration: Calibration});
+export const CreateWeaponInput = z.object({name: WeaponName, room: RoomCalibration, holster: HolsterCalibration, shot: ShotCalibration});
 export type CreateWeaponInput = z.infer<typeof CreateWeaponInput>;
 
 export const UpdateWeaponInput = z
-  .object({name: WeaponName.optional(), calibration: Calibration.optional()})
-  .refine(v => v.name !== undefined || v.calibration !== undefined, 'Nothing to change');
+  .object({
+    name: WeaponName.optional(),
+    room: RoomCalibration.optional(),
+    holster: HolsterCalibration.optional(),
+    shot: ShotCalibration.optional(),
+  })
+  .refine(v => Object.values(v).some(x => x !== undefined), 'Nothing to change');
 export type UpdateWeaponInput = z.infer<typeof UpdateWeaponInput>;
 
-export interface Weapon extends Calibration {
+type Calibrated<T> = T & {calibratedAt: string};
+
+export interface Weapon {
   id: string;
   name: string;
-  calibratedAt: string;
+  room: Calibrated<RoomCalibration>;
+  holster: Calibrated<HolsterCalibration> | null;
+  shot: Calibrated<ShotCalibration> | null;
   createdAt: string;
 }
