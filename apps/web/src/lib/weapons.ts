@@ -1,10 +1,8 @@
-import {api, token} from './api';
-import {onRealtime} from './realtime';
 import type {Weapon} from '@dryfire/shared';
-import {createResource, createRoot} from 'solid-js';
+import {api, token, useAuth, onRealtime} from './client';
+import {createResourceStore} from '@ex-operato/design-kit';
 
-export const [weapons, {refetch: refetchWeapons}] = createRoot(() => createResource(token, () => api<Weapon[]>('/weapons')));
+export const useWeapons = createResourceStore(() => api<Weapon[]>('/weapons'), {key: token, watch: [useAuth]});
+export const refetchWeapons = useWeapons.load;
 
-export function watchWeapons() {
-  onRealtime('weapons', () => token() && void refetchWeapons());
-}
+onRealtime('weapons', () => token() && void refetchWeapons());

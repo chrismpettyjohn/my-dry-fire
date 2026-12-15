@@ -2,32 +2,44 @@ import '@ex-operato/design-kit/styles.css';
 import './styles.css';
 import Train from './pages/Train';
 import Login from './pages/Login';
-import {render} from 'solid-js/web';
+import {client} from './lib/client';
 import History from './pages/History';
 import Settings from './pages/Settings';
 import Calibrate from './pages/Calibrate';
 import {Layout} from './components/Layout';
-import {watchWeapons} from './lib/weapons';
-import {startRealtime} from './lib/realtime';
+import {StrictMode, useEffect} from 'react';
+import {createRoot} from 'react-dom/client';
 import AuthCallback from './pages/AuthCallback';
-import {Navigate, Route, Router} from '@solidjs/router';
+import {interceptLinks} from '@ex-operato/design-kit';
+import {Redirect, Route, Switch, useLocation} from 'wouter';
 
-startRealtime();
-watchWeapons();
+function Links() {
+  const [, navigate] = useLocation();
+  useEffect(() => interceptLinks(navigate), [navigate]);
+  return null;
+}
 
-render(
-  () => (
-    <Router>
+client.start();
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Links />
+    <Switch>
       <Route path="/login" component={Login} />
       <Route path="/auth/callback" component={AuthCallback} />
-      <Route path="/" component={Layout}>
-        <Route path="/" component={Train} />
-        <Route path="/calibrate/:id?" component={Calibrate} />
-        <Route path="/history" component={History} />
-        <Route path="/settings" component={Settings} />
-        <Route path="*" component={() => <Navigate href="/" />} />
+      <Route>
+        <Layout>
+          <Switch>
+            <Route path="/" component={Train} />
+            <Route path="/calibrate/:id?" component={Calibrate} />
+            <Route path="/history" component={History} />
+            <Route path="/settings" component={Settings} />
+            <Route>
+              <Redirect to="/" />
+            </Route>
+          </Switch>
+        </Layout>
       </Route>
-    </Router>
-  ),
-  document.getElementById('root')!,
+    </Switch>
+  </StrictMode>,
 );

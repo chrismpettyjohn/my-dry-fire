@@ -1,56 +1,48 @@
-import {api} from '../lib/api';
+import {api} from '../lib/client';
 import {ShotList} from './ShotList';
 import {secs, when} from '../lib/format';
-import {createResource, Show} from 'solid-js';
 import type {SessionDetail} from '@dryfire/shared';
-import {Cell, createAction, ListSection, Sheet, Stat, StatGrid} from '@ex-operato/design-kit';
+import {Cell, ListSection, Sheet, Stat, StatGrid, useAction, useResource} from '@ex-operato/design-kit';
 
 export function SessionSheet(props: {id: string | null; onClose: () => void; onChanged: () => void}) {
-  const [fetched, {mutate}] = createResource(
-    () => props.id,
-    id => api<SessionDetail>(`/sessions/${id}`),
-  );
-  const session = () => {
-    const s = fetched();
-    return s && s.id === props.id ? s : undefined;
-  };
-  const {busy, error, run} = createAction();
+  const {id, onClose, onChanged} = props;
+  const {data, mutate} = useResource(id, sid => api<SessionDetail>(`/sessions/${sid}`));
+  const session = data && data.id === id ? data : undefined;
+  const {busy, error, run} = useAction();
 
-  const removeShot = (id: string, index: number) =>
+  const removeShot = (sid: string, index: number) =>
     run(async () => {
-      mutate(await api<SessionDetail>(`/sessions/${id}/shots/${index}`, {method: 'DELETE'}));
-      props.onChanged();
+      mutate(await api<SessionDetail>(`/sessions/${sid}/shots/${index}`, {method: 'DELETE'}));
+      onChanged();
     });
 
-  const remove = (id: string) =>
+  const remove = (sid: string) =>
     run(async () => {
-      await api(`/sessions/${id}`, {method: 'DELETE'});
-      props.onChanged();
-      props.onClose();
+      await api(`/sessions/${sid}`, {method: 'DELETE'});
+      onChanged();
+      onClose();
     });
 
   return (
-    <Sheet open={!!props.id} onClose={props.onClose} title={session() ? when(session()!.startedAt) : 'Session'}>
-      <Show when={session()}>
-        {s => (
-          <>
-            <StatGrid columns={2}>
-              <Stat label="Average" value={secs(s().avgMs)} unit="s" />
-              <Stat label="Best" value={secs(s().bestMs)} unit="s" />
-            </StatGrid>
-            <ListSection>
-              <Cell title="Weapon" value={s().weaponName} />
-              <Cell title="Delay before beep" value={`${s().delayMinMs / 1000}–${s().delayMaxMs / 1000}s`} />
-            </ListSection>
-            <ShotList shots={s().shots} onRemove={i => void removeShot(s().id, i)} busy={busy()} />
-            <ListSection foot={<Show when={error()}>{e => <span class="dk-error">{e()}</span>}</Show>}>
-              <Cell danger disabled={busy()} onClick={() => props.id && void remove(props.id)}>
-                Delete Session
-              </Cell>
-            </ListSection>
-          </>
-        )}
-      </Show>
+    <Sheet open={!!id} onClose={onClose} title={session ? when(session.startedAt) : 'Session'}>
+      {session && (
+        <>
+          <StatGrid columns={2}>
+            <Stat label="Average" value={secs(session.avgMs)} unit="s" />
+            <Stat label="Best" value={secs(session.bestMs)} unit="s" />
+          </StatGrid>
+          <ListSection>
+            <Cell title="Weapon" value={session.weaponName} />
+            <Cell title="Delay before beep" value={`${session.delayMinMs / 1000}–${session.delayMaxMs / 1000}s`} />
+          </ListSection>
+          <ShotList shots={session.shots} onRemove={i => void removeShot(session.id, i)} busy={busy} />
+          <ListSection foot={error && <span className="dk-error">{error}</span>}>
+            <Cell danger disabled={busy} onClick={() => void remove(session.id)}>
+              Delete Session
+            </Cell>
+          </ListSection>
+        </>
+      )}
     </Sheet>
   );
 }

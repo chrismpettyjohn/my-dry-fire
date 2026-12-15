@@ -1,17 +1,18 @@
-import {api} from '../lib/api';
+import {api} from '../lib/client';
 import {day} from '../lib/format';
-import {useNavigate} from '@solidjs/router';
+import {useLocation} from 'wouter';
 import type {Weapon} from '@dryfire/shared';
+import {useState, type FormEvent} from 'react';
 import {Glyph, TILE} from '../components/icons';
-import {createSignal, For, Show} from 'solid-js';
-import {refetchWeapons, weapons} from '../lib/weapons';
-import {ActionSheet, Cell, createAction, FormSheet, formValue, IconTile, ListSection, PageHead, Row} from '@ex-operato/design-kit';
+import {refetchWeapons, useWeapons} from '../lib/weapons';
+import {ActionSheet, Cell, FormSheet, formValue, IconTile, ListSection, PageHead, Row, useAction} from '@ex-operato/design-kit';
 
 export default function Settings() {
-  const nav = useNavigate();
-  const [picked, setPicked] = createSignal<Weapon | null>(null);
-  const [renaming, setRenaming] = createSignal<Weapon | null>(null);
-  const {error, run} = createAction();
+  const [, nav] = useLocation();
+  const weapons = useWeapons(s => s.data);
+  const [picked, setPicked] = useState<Weapon | null>(null);
+  const [renaming, setRenaming] = useState<Weapon | null>(null);
+  const {error, run} = useAction();
 
   const remove = (w: Weapon) =>
     run(async () => {
@@ -20,7 +21,7 @@ export default function Settings() {
       await refetchWeapons();
     });
 
-  const rename = async (w: Weapon, e: SubmitEvent) => {
+  const rename = async (w: Weapon, e: FormEvent<HTMLFormElement>) => {
     await api(`/weapons/${w.id}`, {method: 'PUT', body: {name: formValue(e, 'name')}});
     await refetchWeapons();
     setRenaming(null);
@@ -37,34 +38,39 @@ export default function Settings() {
           </Row>
         }
         foot={
-          <Show
-            when={error()}
-            fallback="Recheck the room if you train somewhere new. Recalibrate the holster or shot on its own if one is being mistaken for the other."
-          >
-            {e => <span class="dk-error">{e()}</span>}
-          </Show>
+          error ? (
+            <span className="dk-error">{error}</span>
+          ) : (
+            'Recheck the room if you train somewhere new. Recalibrate the holster or shot on its own if one is being mistaken for the other.'
+          )
         }
       >
-        <For each={weapons()}>{w => <Cell chevron onClick={() => setPicked(w)} title={w.name} detail={calibrationStatus(w)} />}</For>
+        {weapons?.map(w => (
+          <Cell key={w.id} chevron onClick={() => setPicked(w)} title={w.name} detail={calibrationStatus(w)} />
+        ))}
         <Cell action onClick={() => nav('/calibrate')}>
           Calibrate a Weapon
         </Cell>
       </ListSection>
 
       <ActionSheet
-        open={!!picked()}
+        open={!!picked}
         onClose={() => setPicked(null)}
-        title={picked()?.name}
-        actions={[
-          {label: 'Calibrate', run: () => nav(`/calibrate/${picked()!.id}`)},
-          {label: 'Rename', run: () => setRenaming(picked())},
-          {label: 'Delete', danger: true, run: () => void remove(picked()!)},
-        ]}
+        title={picked?.name}
+        actions={
+          picked
+            ? [
+                {label: 'Calibrate', run: () => nav(`/calibrate/${picked.id}`)},
+                {label: 'Rename', run: () => setRenaming(picked)},
+                {label: 'Delete', danger: true, run: () => void remove(picked)},
+              ]
+            : []
+        }
       />
 
-      <FormSheet open={!!renaming()} title="Rename Weapon" onClose={() => setRenaming(null)} onSubmit={e => rename(renaming()!, e)}>
+      <FormSheet open={!!renaming} title="Rename Weapon" onClose={() => setRenaming(null)} onSubmit={e => rename(renaming!, e)}>
         <Cell>
-          <input name="name" required maxlength={60} aria-label="Weapon name" value={renaming()?.name ?? ''} />
+          <input key={renaming?.id} name="name" required maxLength={60} aria-label="Weapon name" defaultValue={renaming?.name ?? ''} />
         </Cell>
       </FormSheet>
     </div>

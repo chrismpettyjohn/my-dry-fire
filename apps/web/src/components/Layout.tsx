@@ -1,27 +1,27 @@
-import {token} from '../lib/api';
 import {UserMenu} from './UserMenu';
-import {createEffect, Show, type JSX} from 'solid-js';
-import {A, Navigate, type RouteSectionProps} from '@solidjs/router';
-import {ensureMicAccess, micAccess, requestMic} from '../lib/micPermission';
+import {Link, Redirect} from 'wouter';
+import {useAuth} from '../lib/client';
+import {useEffect, type ReactNode} from 'react';
+import {ensureMicAccess, requestMic, useMicAccess} from '../lib/micPermission';
 import {Alert, Brand, Button, Container, Navbar} from '@ex-operato/design-kit';
 
-export function Layout(props: RouteSectionProps) {
-  createEffect(() => {
-    if (token()) void ensureMicAccess();
-  });
+export function Layout(props: {children: ReactNode}) {
+  const token = useAuth(s => s.token);
+  useEffect(() => {
+    if (token) void ensureMicAccess();
+  }, [token]);
+  if (!token) return <Redirect to="/login" />;
   return (
-    <Show when={token()} fallback={<Navigate href="/login" />}>
+    <>
       <Navbar
         tone="tinted"
         tint="#ff6b1a"
         brand={
           <>
             <Brand href="/" mark={<img src="/logo.svg" alt="" />} name="MyDryFire" />
-            <nav class="nav-links">
-              <A href="/" end>
-                Train
-              </A>
-              <A href="/history">History</A>
+            <nav className="nav-links">
+              <Link href="/">Train</Link>
+              <Link href="/history">History</Link>
             </nav>
           </>
         }
@@ -30,30 +30,29 @@ export function Layout(props: RouteSectionProps) {
       </Navbar>
       <Container>
         <MicBanner />
-        {props.children as JSX.Element}
+        {props.children}
       </Container>
-    </Show>
+    </>
   );
 }
 
 function MicBanner() {
+  const access = useMicAccess(s => s.access);
+  if (access !== 'prompt' && access !== 'denied' && access !== 'unsupported') return null;
   return (
-    <Show when={micAccess() === 'prompt' || micAccess() === 'denied' || micAccess() === 'unsupported'}>
-      <Alert tone="warn" class="mic-banner">
-        <Show
-          when={micAccess() === 'prompt'}
-          fallback={
-            micAccess() === 'denied'
-              ? 'MyDryFire needs the microphone to hear your shots. Allow it in your browser’s site settings, then reload the page.'
-              : 'This browser can’t use the microphone. Open MyDryFire over HTTPS in a current browser.'
-          }
-        >
+    <Alert tone="warn" className="mic-banner">
+      {access === 'prompt' ? (
+        <>
           <span>MyDryFire needs the microphone to hear your shots.</span>
           <Button size="sm" onClick={() => void requestMic()}>
             Allow Microphone
           </Button>
-        </Show>
-      </Alert>
-    </Show>
+        </>
+      ) : access === 'denied' ? (
+        'MyDryFire needs the microphone to hear your shots. Allow it in your browser’s site settings, then reload the page.'
+      ) : (
+        'This browser can’t use the microphone. Open MyDryFire over HTTPS in a current browser.'
+      )}
+    </Alert>
   );
 }

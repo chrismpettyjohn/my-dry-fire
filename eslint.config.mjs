@@ -1,5 +1,6 @@
 import gts from 'gts';
 import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
 import perfectionist from 'eslint-plugin-perfectionist';
 import unusedImports from 'eslint-plugin-unused-imports';
 
@@ -49,4 +50,5 @@ export default tseslint.config(
       'perfectionist/sort-imports': ['error', {type: 'line-length', order: 'asc', groups: [], newlinesBetween: 0, partitionByNewLine: false}],
     },
   },
+  {...reactHooks.configs.flat['recommended-latest'], files: ['apps/web/**/*.{ts,tsx}']},
 );

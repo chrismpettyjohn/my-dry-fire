@@ -1,32 +1,29 @@
-import {onMount} from 'solid-js';
-import {api, setToken} from '../lib/api';
-import {OAUTH_STATE_KEY} from '../lib/signin';
-import {storage} from '@ex-operato/design-kit';
-import type {AuthResponse} from '@dryfire/shared';
-import {useNavigate, useSearchParams} from '@solidjs/router';
+import {useEffect, useRef} from 'react';
+import {finishSignIn} from '../lib/client';
+import {useLocation, useSearchParams} from 'wouter';
 
 export default function AuthCallback() {
-  const nav = useNavigate();
-  const [params] = useSearchParams<{code?: string; state?: string; error?: string}>();
-  const fail = (msg: string) => nav(`/login?error=${encodeURIComponent(msg)}`, {replace: true});
+  const [, nav] = useLocation();
+  const [params] = useSearchParams();
+  const started = useRef(false);
 
-  onMount(async () => {
-    const expected = storage.get(OAUTH_STATE_KEY);
-    storage.set(OAUTH_STATE_KEY, null);
-    if (params.error) return fail(params.error === 'access_denied' ? 'Discord sign-in was cancelled.' : 'Discord sign-in failed.');
-    if (!params.code || !params.state || params.state !== expected) return fail('Sign-in expired. Please try again.');
-    try {
-      const r = await api<AuthResponse>('/auth/discord', {body: {code: params.code}});
-      setToken(r.token);
-      nav('/', {replace: true});
-    } catch (e) {
-      fail(e instanceof Error ? e.message : 'Discord sign-in failed.');
-    }
-  });
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void (async () => {
+      try {
+        await finishSignIn(params);
+        nav('/', {replace: true});
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Discord sign-in failed.';
+        nav(`/login?error=${encodeURIComponent(msg)}`, {replace: true});
+      }
+    })();
+  }, [nav, params]);
 
   return (
-    <div class="dk-auth">
-      <div class="dk-auth-card">
+    <div className="dk-auth">
+      <div className="dk-auth-card">
         <p>Signing you in…</p>
       </div>
     </div>

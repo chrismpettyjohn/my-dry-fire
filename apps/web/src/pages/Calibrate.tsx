@@ -1,13 +1,13 @@
-import {api} from '../lib/api';
 import {Mic} from '../audio/mic';
-import {setWeaponPref} from '../lib/prefs';
+import {api} from '../lib/client';
+import {setPref} from '../lib/prefs';
 import {day, db, secs} from '../lib/format';
+import {useLocation, useParams} from 'wouter';
 import type {DrillPhase} from '../audio/drill';
 import {LevelMeter} from '../components/LevelMeter';
-import {refetchWeapons, weapons} from '../lib/weapons';
-import {useNavigate, useParams} from '@solidjs/router';
-import {createSignal, For, type JSX, Match, onCleanup, Show, Switch} from 'solid-js';
-import {Button, Cell, createAction, ListSection, PageHead, Stat, StatGrid} from '@ex-operato/design-kit';
+import {refetchWeapons, useWeapons} from '../lib/weapons';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {Button, Cell, ListSection, PageHead, Stat, StatGrid, useAction} from '@ex-operato/design-kit';
 import {
   CALIBRATION_DRAWS,
   CALIBRATION_HOLSTERS,
@@ -54,51 +54,64 @@ const ROOM_ONLY: Plan = {holster: false, shot: false};
 
 export default function Calibrate() {
   const params = useParams<{id?: string}>();
-  const nav = useNavigate();
-  const existing = () => (params.id ? weapons()?.find(w => w.id === params.id) : undefined);
+  const [, nav] = useLocation();
+  const weapons = useWeapons(s => s.data);
+  const existing = params.id ? weapons?.find(w => w.id === params.id) : undefined;
 
-  const [name, setName] = createSignal('');
-  const [step, setStep] = createSignal<Step>('start');
-  const [plan, setPlan] = createSignal<Plan>(EVERYTHING);
-  const [mic, setMic] = createSignal<Mic | null>(null);
-  const [floor, setFloor] = createSignal<number | null>(null);
-  const [moves, setMoves] = createSignal<HeardMove[]>([]);
-  const [heard, setHeard] = createSignal<HeardShot[]>([]);
-  const [draws, setDraws] = createSignal<HeardDraw[]>([]);
-  const [phase, setPhase] = createSignal<DrillPhase | null>(null);
-  const [result, setResult] = createSignal<Result | null>(null);
-  const [told, setTold] = createSignal<Separation | null>(null);
-  const [canFinish, setCanFinish] = createSignal(false);
-  const {busy, error, setError, run} = createAction();
-  let controller: AbortController | undefined;
-  let finishEarly: AbortController | undefined;
+  const [name, setName] = useState('');
+  const [step, setStep] = useState<Step>('start');
+  const [plan, setPlan] = useState<Plan>(EVERYTHING);
+  const [mic, setMic] = useState<Mic | null>(null);
+  const [floor, setFloor] = useState<number | null>(null);
+  const [moves, setMoves] = useState<HeardMove[]>([]);
+  const [heard, setHeard] = useState<HeardShot[]>([]);
+  const [draws, setDraws] = useState<HeardDraw[]>([]);
+  const [phase, setPhase] = useState<DrillPhase | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [told, setTold] = useState<Separation | null>(null);
+  const [canFinish, setCanFinish] = useState(false);
+  const {busy, error, setError, run} = useAction();
+  const controller = useRef<AbortController | undefined>(undefined);
+  const finishEarly = useRef<AbortController | undefined>(undefined);
+  const micRef = useRef<Mic | null>(null);
 
   const stop = () => {
-    finishEarly = undefined;
-    controller?.abort();
-    controller = undefined;
-    mic()?.close();
+    finishEarly.current = undefined;
+    controller.current?.abort();
+    controller.current = undefined;
+    micRef.current?.close();
+    micRef.current = null;
     setMic(null);
   };
-  onCleanup(stop);
 
-  const finishable = async <T,>(ctrl: AbortController, listen: (s: AbortSignal) => Promise<T[]>, sofar: () => T[]) => {
-    const finish = (finishEarly = new AbortController());
+  useEffect(
+    () => () => {
+      finishEarly.current = undefined;
+      controller.current?.abort();
+      controller.current = undefined;
+      micRef.current?.close();
+      micRef.current = null;
+    },
+    [],
+  );
+
+  const finishable = async <T,>(ctrl: AbortController, listen: (s: AbortSignal) => Promise<T[]>, sofar: T[]) => {
+    const finish = (finishEarly.current = new AbortController());
     try {
       return await listen(AbortSignal.any([ctrl.signal, finish.signal]));
     } catch (e) {
       if (ctrl.signal.aborted || !finish.signal.aborted) throw e;
-      return sofar();
+      return sofar;
     } finally {
-      finishEarly = undefined;
+      finishEarly.current = undefined;
       setCanFinish(false);
     }
   };
 
   const begin = async (p: Plan) => {
-    if (controller) return;
-    const w = existing();
-    if (!w && !name().trim()) return setError('Give the weapon a name');
+    if (controller.current) return;
+    const w = existing;
+    if (!w && !name.trim()) return setError('Give the weapon a name');
     const knownHolster: HolsterCalibration | null = p.holster ? null : (w?.holster ?? null);
     if (p.shot && !p.holster && !knownHolster) return setError('Calibrate the holster before the shot.');
     setError('');
@@ -109,10 +122,13 @@ export default function Calibrate() {
     setResult(null);
     setTold(null);
     setPhase(null);
-    const ctrl = (controller = new AbortController());
+    const heardMoves: HeardMove[] = [];
+    const heardDraws: HeardDraw[] = [];
+    const ctrl = (controller.current = new AbortController());
     try {
       const m = await Mic.open();
       if (ctrl.signal.aborted) return m.close();
+      micRef.current = m;
       setMic(m);
       setStep('quiet');
       const noiseFloorDb = await measureNoiseFloor(m, ctrl.signal);
@@ -120,32 +136,40 @@ export default function Calibrate() {
       const out: Result = {room: {noiseFloorDb}};
 
       let holster = knownHolster;
+      let movesKept: HeardMove[] = [];
       if (p.holster) {
         setStep('holster');
-        const heardMoves = await finishable(
+        movesKept = await finishable(
           ctrl,
           s =>
             listenForHolster(
               m,
               noiseFloorDb,
               CALIBRATION_HOLSTERS,
-              {phase: setPhase, heard: mv => (setMoves(h => [...h, mv]), setCanFinish(mv.move === 'tuck'))},
+              {
+                phase: setPhase,
+                heard: mv => {
+                  heardMoves.push(mv);
+                  setMoves([...heardMoves]);
+                  setCanFinish(mv.move === 'tuck');
+                },
+              },
               s,
             ),
-          moves,
+          heardMoves,
         );
-        holster = out.holster = holsterCalibration(heardMoves);
+        holster = out.holster = holsterCalibration(movesKept);
       }
 
       let shots: HeardShot[] = [];
-      let heardDraws: HeardDraw[] = [];
+      let drawsKept: HeardDraw[] = [];
       if (p.shot) {
         setPhase(null);
         setStep('shots');
         shots = await listenForShots(m, noiseFloorDb, CALIBRATION_SHOTS, {phase: setPhase, heard: s => setHeard(h => [...h, s])}, ctrl.signal);
         setPhase(null);
         setStep('draws');
-        heardDraws = await finishable(
+        drawsKept = await finishable(
           ctrl,
           s =>
             listenForDraws(
@@ -154,21 +178,28 @@ export default function Calibrate() {
               readyShots(shots),
               holster!,
               CALIBRATION_DRAWS,
-              {phase: setPhase, heard: d => (setDraws(h => [...h, d]), setCanFinish(true))},
+              {
+                phase: setPhase,
+                heard: d => {
+                  heardDraws.push(d);
+                  setDraws([...heardDraws]);
+                  setCanFinish(true);
+                },
+              },
               s,
             ),
-          draws,
+          heardDraws,
         );
-        out.shot = shotCalibration(shots, heardDraws);
+        out.shot = shotCalibration(shots, drawsKept);
       }
 
       const shot = out.shot ?? w?.shot;
       if (holster && shot && (p.holster || p.shot)) {
         setTold(
           separation(signatureOf(holster, shot), shot.minDrawMs, {
-            draws: [...soundsOf(moves(), 'draw'), ...heardDraws.flatMap(d => d.holster)],
-            tucks: soundsOf(moves(), 'tuck'),
-            shots: [...shots, ...heardDraws.map(d => d.shot)],
+            draws: [...soundsOf(heardMoves, 'draw'), ...drawsKept.flatMap(d => d.holster)],
+            tucks: soundsOf(heardMoves, 'tuck'),
+            shots: [...shots, ...drawsKept.map(d => d.shot)],
           }),
         );
       }
@@ -179,7 +210,7 @@ export default function Calibrate() {
       setError(e instanceof Error ? e.message : String(e));
       setStep('start');
     } finally {
-      if (controller === ctrl) stop();
+      if (controller.current === ctrl) stop();
     }
   };
 
@@ -190,145 +221,144 @@ export default function Calibrate() {
 
   const save = (r: Result) =>
     run(async () => {
-      const w = existing();
+      const w = existing;
       const saved = w
         ? await api<Weapon>(`/weapons/${w.id}`, {method: 'PUT', body: r})
-        : await api<Weapon>('/weapons', {body: {name: name().trim(), ...r}});
+        : await api<Weapon>('/weapons', {body: {name: name.trim(), ...r}});
       await refetchWeapons();
-      setWeaponPref(saved.id);
+      setPref('weapon', saved.id);
       if (w) setStep('start');
       else nav('/', {replace: true});
     });
 
-  const done = () => (step() === 'holster' ? moves().length : step() === 'draws' ? draws().length : heard().length);
-  const reps = () => (step() === 'holster' ? CALIBRATION_HOLSTERS : step() === 'draws' ? CALIBRATION_DRAWS : CALIBRATION_SHOTS);
-  const repsDone = () => (step() === 'holster' ? Math.floor(done() / 2) : done());
-  const errorFoot = (fallback?: JSX.Element) => (
-    <Show when={error()} fallback={fallback}>
-      {e => <span class="dk-error">{e()}</span>}
-    </Show>
-  );
+  const done = step === 'holster' ? moves.length : step === 'draws' ? draws.length : heard.length;
+  const reps = step === 'holster' ? CALIBRATION_HOLSTERS : step === 'draws' ? CALIBRATION_DRAWS : CALIBRATION_SHOTS;
+  const repsDone = step === 'holster' ? Math.floor(done / 2) : done;
+  const errorFoot = (fallback?: ReactNode) => (error ? <span className="dk-error">{error}</span> : fallback);
+
+  let body: ReactNode = null;
+  if (step === 'start' && existing) {
+    body = (
+      <Parts weapon={existing} foot={errorFoot('The room is rechecked every time, so its noise level stays current.')} begin={p => void begin(p)} />
+    );
+  } else if (step === 'start' && !params.id) {
+    body = (
+      <>
+        <ListSection title="Weapon">
+          <Cell>
+            <input
+              placeholder="Name, e.g. Glock 19"
+              aria-label="Weapon name"
+              maxLength={60}
+              autoFocus
+              value={name}
+              onChange={e => setName(e.currentTarget.value)}
+              onKeyDown={e => e.key === 'Enter' && void begin(EVERYTHING)}
+            />
+          </Cell>
+        </ListSection>
+        <ListSection title="How it works" foot={errorFoot()}>
+          <Cell
+            title="1. Set up where you train"
+            detail="Put this device where it will be during drills, with the volume up. Make sure the weapon is unloaded."
+          />
+          <Cell title="2. Room" detail={`Stay quiet for ${QUIET_S} seconds while MyDryFire listens to the room.`} />
+          <Cell
+            title="3. Holster"
+            detail={`Start holstered. On each beep, draw and hold on target, then on the next, holster again. ${CALIBRATION_HOLSTERS} times, no firing. This teaches MyDryFire what drawing and holstering sound like so neither is taken for a shot.`}
+          />
+          <Cell
+            title="4. Shot"
+            detail={`Fire ${CALIBRATION_SHOTS} times from the ready, once on each beep. Then draw and fire ${CALIBRATION_DRAWS} times at your normal pace.`}
+          />
+        </ListSection>
+        <Button block onClick={() => void begin(EVERYTHING)}>
+          Start Calibration
+        </Button>
+      </>
+    );
+  } else if (step !== 'start' && step !== 'review') {
+    body = (
+      <div className="calibrate">
+        <div className={`drill-light ${step !== 'quiet' && phase?.kind === 'fire' ? 'fire' : 'waiting'}`} aria-live="assertive">
+          <span className="drill-cue">{calibrationCue(step, phase, done)}</span>
+          <span className="drill-count">{calibrationCount(step, done)}</span>
+        </div>
+        {step !== 'quiet' && (
+          <ol className="cal-dots" aria-hidden="true">
+            {Array.from({length: reps}, (_, i) => (
+              <li key={i} className={i < repsDone ? 'done' : undefined} />
+            ))}
+          </ol>
+        )}
+        {mic && <LevelMeter mic={mic} />}
+        <p className="cal-note">{calibrationNote(step, floor, moves, draws)}</p>
+        {canFinish && (
+          <Button block variant="gray" onClick={() => finishEarly.current?.abort()}>
+            Finish Now
+          </Button>
+        )}
+        <Button block variant="gray" onClick={cancel}>
+          Cancel
+        </Button>
+      </div>
+    );
+  } else if (result) {
+    body = (
+      <Review
+        result={result}
+        plan={plan}
+        weapon={existing}
+        told={told}
+        error={error}
+        busy={busy}
+        save={() => void save(result)}
+        redo={() => void begin(plan)}
+        back={existing ? () => setStep('start') : undefined}
+      />
+    );
+  }
 
   return (
     <div>
-      <PageHead title={existing() ? `Calibrate ${existing()!.name}` : 'Calibrate a Weapon'} />
-      <Switch>
-        <Match when={step() === 'start' && existing()}>
-          {w => (
-            <Parts weapon={w()} foot={errorFoot('The room is rechecked every time, so its noise level stays current.')} begin={p => void begin(p)} />
-          )}
-        </Match>
-
-        <Match when={step() === 'start' && !params.id}>
-          <ListSection title="Weapon">
-            <Cell>
-              <input
-                placeholder="Name, e.g. Glock 19"
-                aria-label="Weapon name"
-                maxlength={60}
-                autofocus
-                value={name()}
-                onInput={e => setName(e.currentTarget.value)}
-                onKeyDown={e => e.key === 'Enter' && void begin(EVERYTHING)}
-              />
-            </Cell>
-          </ListSection>
-          <ListSection title="How it works" foot={errorFoot()}>
-            <Cell
-              title="1. Set up where you train"
-              detail="Put this device where it will be during drills, with the volume up. Make sure the weapon is unloaded."
-            />
-            <Cell title="2. Room" detail={`Stay quiet for ${QUIET_S} seconds while MyDryFire listens to the room.`} />
-            <Cell
-              title="3. Holster"
-              detail={`Start holstered. On each beep, draw and hold on target, then on the next, holster again. ${CALIBRATION_HOLSTERS} times, no firing. This teaches MyDryFire what drawing and holstering sound like so neither is taken for a shot.`}
-            />
-            <Cell
-              title="4. Shot"
-              detail={`Fire ${CALIBRATION_SHOTS} times from the ready, once on each beep. Then draw and fire ${CALIBRATION_DRAWS} times at your normal pace.`}
-            />
-          </ListSection>
-          <Button block onClick={() => void begin(EVERYTHING)}>
-            Start Calibration
-          </Button>
-        </Match>
-
-        <Match when={step() !== 'start' && step() !== 'review'}>
-          <div class="calibrate">
-            <div class={`drill-light ${step() !== 'quiet' && phase()?.kind === 'fire' ? 'fire' : 'waiting'}`} aria-live="assertive">
-              <span class="drill-cue">{calibrationCue(step(), phase(), done())}</span>
-              <span class="drill-count">{calibrationCount(step(), done())}</span>
-            </div>
-            <Show when={step() !== 'quiet'}>
-              <ol class="cal-dots" aria-hidden="true">
-                <For each={Array.from({length: reps()})}>{(_, i) => <li classList={{done: i() < repsDone()}} />}</For>
-              </ol>
-            </Show>
-            <Show when={mic()}>{m => <LevelMeter mic={m()} />}</Show>
-            <p class="cal-note">{calibrationNote(step(), floor(), moves(), draws())}</p>
-            <Show when={canFinish()}>
-              <Button block variant="gray" onClick={() => finishEarly?.abort()}>
-                Finish Now
-              </Button>
-            </Show>
-            <Button block variant="gray" onClick={cancel}>
-              Cancel
-            </Button>
-          </div>
-        </Match>
-
-        <Match when={result()}>
-          {r => (
-            <Review
-              result={r()}
-              plan={plan()}
-              weapon={existing()}
-              told={told()}
-              error={error()}
-              busy={busy()}
-              save={() => void save(r())}
-              redo={() => void begin(plan())}
-              back={existing() ? () => setStep('start') : undefined}
-            />
-          )}
-        </Match>
-      </Switch>
+      <PageHead title={existing ? `Calibrate ${existing.name}` : 'Calibrate a Weapon'} />
+      {body}
     </div>
   );
 }
 
-function Parts(props: {weapon: Weapon; foot: JSX.Element; begin: (p: Plan) => void}) {
-  const w = () => props.weapon;
+function Parts(props: {weapon: Weapon; foot: ReactNode; begin: (p: Plan) => void}) {
+  const w = props.weapon;
   return (
     <>
       <ListSection title="Calibrate one part" foot={props.foot}>
         <Cell
           chevron
           title="Room"
-          detail={`Noise ${db(w().room.noiseFloorDb)} · ${day(w().room.calibratedAt)}`}
+          detail={`Noise ${db(w.room.noiseFloorDb)} · ${day(w.room.calibratedAt)}`}
           value="Recheck"
           onClick={() => props.begin(ROOM_ONLY)}
         />
         <Cell
           chevron
           title="Holster"
-          detail={w().holster ? `${holsterSummary(w().holster!)} · ${day(w().holster!.calibratedAt)}` : 'Not calibrated'}
-          value={w().holster ? 'Recalibrate' : <span class="dk-tone-warn">Calibrate</span>}
+          detail={w.holster ? `${holsterSummary(w.holster)} · ${day(w.holster.calibratedAt)}` : 'Not calibrated'}
+          value={w.holster ? 'Recalibrate' : <span className="dk-tone-warn">Calibrate</span>}
           onClick={() => props.begin({holster: true, shot: false})}
         />
         <Cell
-          chevron={!!w().holster}
-          disabled={!w().holster}
+          chevron={!!w.holster}
+          disabled={!w.holster}
           title="Shot"
           detail={
-            w().shot
-              ? `Threshold ${db(detectorLevels(w().room.noiseFloorDb, w().shot!).thresholdDb)} · fastest draw ${secs(w().shot!.fastestDrawMs)}s · ${day(w().shot!.calibratedAt)}`
-              : w().holster
+            w.shot
+              ? `Threshold ${db(detectorLevels(w.room.noiseFloorDb, w.shot).thresholdDb)} · fastest draw ${secs(w.shot.fastestDrawMs)}s · ${day(w.shot.calibratedAt)}`
+              : w.holster
                 ? 'Not calibrated'
                 : 'Calibrate the holster first'
           }
-          value={w().holster ? w().shot ? 'Recalibrate' : <span class="dk-tone-warn">Calibrate</span> : undefined}
-          onClick={() => w().holster && props.begin({holster: false, shot: true})}
+          value={w.holster ? w.shot ? 'Recalibrate' : <span className="dk-tone-warn">Calibrate</span> : undefined}
+          onClick={() => w.holster && props.begin({holster: false, shot: true})}
         />
       </ListSection>
       <Button block onClick={() => props.begin(EVERYTHING)}>
@@ -349,81 +379,66 @@ function Review(props: {
   redo: () => void;
   back?: () => void;
 }) {
-  const floor = () => props.result.room.noiseFloorDb;
-  const shot = () => props.result.shot ?? props.weapon?.shot ?? null;
-  const holster = () => props.result.holster;
+  const {result, told} = props;
+  const floor = result.room.noiseFloorDb;
+  const shot = result.shot ?? props.weapon?.shot ?? null;
+  const holster = result.holster;
   return (
     <>
       <StatGrid columns={3}>
-        <Stat label="Room noise" value={Math.round(floor())} unit="dB" />
-        <Show when={shot()}>
-          {s => (
-            <>
-              <Stat label="Quietest shot" value={Math.round(Math.min(...s().peaksDb))} unit="dB" />
-              <Stat label="Shot threshold" value={Math.round(detectorLevels(floor(), s()).thresholdDb)} unit="dB" tone="ok" />
-            </>
-          )}
-        </Show>
+        <Stat label="Room noise" value={Math.round(floor)} unit="dB" />
+        {shot && (
+          <>
+            <Stat label="Quietest shot" value={Math.round(Math.min(...shot.peaksDb))} unit="dB" />
+            <Stat label="Shot threshold" value={Math.round(detectorLevels(floor, shot).thresholdDb)} unit="dB" tone="ok" />
+          </>
+        )}
       </StatGrid>
-      <Show when={shot() && roomTooLoud(floor(), shot()!)}>
-        <p class="cal-note dk-tone-warn">
+      {shot && roomTooLoud(floor, shot) && (
+        <p className="cal-note dk-tone-warn">
           The room is loud enough that quieter shots may be missed. Move the device closer
           {props.plan.shot ? '.' : ', or recalibrate the shot here.'}
         </p>
-      </Show>
+      )}
 
-      <Show when={holster()}>
-        {h => (
-          <ListSection title="Holster" foot={holsterFoot(h())}>
-            <Cell title="Draw" value={h().draw ? `${h().draw!.n} ${plural(h().draw!.n, 'sound')}` : 'Too quiet to hear'} />
-            <Cell title="Tuck" value={h().tuck ? `${h().tuck!.n} ${plural(h().tuck!.n, 'sound')}` : 'Too quiet to hear'} />
-          </ListSection>
-        )}
-      </Show>
+      {holster && (
+        <ListSection title="Holster" foot={holsterFoot(holster)}>
+          <Cell title="Draw" value={holster.draw ? `${holster.draw.n} ${plural(holster.draw.n, 'sound')}` : 'Too quiet to hear'} />
+          <Cell title="Tuck" value={holster.tuck ? `${holster.tuck.n} ${plural(holster.tuck.n, 'sound')}` : 'Too quiet to hear'} />
+        </ListSection>
+      )}
 
-      <Show when={props.result.shot}>
-        {s => (
-          <ListSection title="Shot" foot="Anything louder than the threshold that starts as sharply as your shots counts as a shot.">
-            <Cell title="Fastest draw" value={`${secs(s().fastestDrawMs)}s`} />
-            <Cell title="Shortest draw counted" value={`${secs(s().minDrawMs)}s`} />
-            <For each={s().peaksDb}>{(p, i) => <Cell title={`Shot ${i() + 1} from the ready`} value={db(p)} />}</For>
-          </ListSection>
-        )}
-      </Show>
+      {result.shot && (
+        <ListSection title="Shot" foot="Anything louder than the threshold that starts as sharply as your shots counts as a shot.">
+          <Cell title="Fastest draw" value={`${secs(result.shot.fastestDrawMs)}s`} />
+          <Cell title="Shortest draw counted" value={`${secs(result.shot.minDrawMs)}s`} />
+          {result.shot.peaksDb.map((p, i) => (
+            <Cell key={i} title={`Shot ${i + 1} from the ready`} value={db(p)} />
+          ))}
+        </ListSection>
+      )}
 
-      <Show when={props.told}>
-        {t => (
-          <ListSection title="How well it tells them apart" foot="Holster sounds caught are ignored in drills. Every shot should be recognized.">
-            <Show when={t().draws.total}>
-              <Cell title="Draw sounds caught" value={ratio(t().draws.caught, t().draws.total)} />
-            </Show>
-            <Show when={t().tucks.total}>
-              <Cell title="Tuck sounds caught" value={ratio(t().tucks.caught, t().tucks.total)} />
-            </Show>
-            <Show when={t().shots.total}>
-              <Cell title="Shots recognized" value={ratio(t().shots.kept, t().shots.total)} />
-            </Show>
-          </ListSection>
-        )}
-      </Show>
+      {told && (
+        <ListSection title="How well it tells them apart" foot="Holster sounds caught are ignored in drills. Every shot should be recognized.">
+          {!!told.draws.total && <Cell title="Draw sounds caught" value={ratio(told.draws.caught, told.draws.total)} />}
+          {!!told.tucks.total && <Cell title="Tuck sounds caught" value={ratio(told.tucks.caught, told.tucks.total)} />}
+          {!!told.shots.total && <Cell title="Shots recognized" value={ratio(told.shots.kept, told.shots.total)} />}
+        </ListSection>
+      )}
 
-      <Show when={props.error}>
-        <p class="cal-note dk-error">{props.error}</p>
-      </Show>
-      <div class="actions">
+      {props.error && <p className="cal-note dk-error">{props.error}</p>}
+      <div className="actions">
         <Button disabled={props.busy} onClick={props.save}>
           Save
         </Button>
         <Button variant="gray" disabled={props.busy} onClick={props.redo}>
           Redo
         </Button>
-        <Show when={props.back}>
-          {back => (
-            <Button variant="gray" disabled={props.busy} onClick={back()}>
-              Discard
-            </Button>
-          )}
-        </Show>
+        {props.back && (
+          <Button variant="gray" disabled={props.busy} onClick={props.back}>
+            Discard
+          </Button>
+        )}
       </div>
     </>
   );
@@ -481,5 +496,5 @@ function holsterFoot(h: HolsterCalibration) {
   return 'Sounds that match your draw or tuck better than your shot are ignored.';
 }
 
-const ratio = (n: number, of: number) => <span class={n < of ? 'dk-tone-warn' : 'dk-tone-ok'}>{`${n} of ${of}`}</span>;
+const ratio = (n: number, of: number) => <span className={n < of ? 'dk-tone-warn' : 'dk-tone-ok'}>{`${n} of ${of}`}</span>;
 const plural = (n: number, word: string) => (n === 1 ? word : `${word}s`);
