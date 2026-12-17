@@ -11,9 +11,6 @@
   font-weight: 500;
 }
 
-.dk-btn.discord {
-  background: #5865f2;
-}
 .more-btn {
   display: flex;
   width: fit-content;
@@ -185,4 +182,51 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.dk-auth-card:has(.auth-form) {
+  max-width: 480px;
+}
+.auth-form {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+.auth-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.auth-label-row a {
+  font-size: var(--dk-text-sm);
+}
+.auth-actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.auth-actions.single {
+  grid-template-columns: 1fr;
+}
+.auth-actions .dk-btn {
+  margin-top: 0;
+}
+.auth-links {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  text-align: center;
+  font-size: 15px;
+}
+@media (max-width: 420px) {
+  .auth-actions {
+    grid-template-columns: 1fr;
+  }
+  .auth-actions > :last-child {
+    order: -1;
+  }
 }

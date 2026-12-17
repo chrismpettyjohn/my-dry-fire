@@ -5,10 +5,8 @@ export function UserMenu() {
   const u = useAuth(s => s.me);
   if (!u) return null;
   return (
-    <Menu
-      trigger={t => <MenuTrigger {...t} label={u.username ?? u.displayName} avatar={<Avatar name={u.displayName} src={u.avatarUrl} size={28} />} />}
-    >
-      <MenuHeader title={u.username ?? u.displayName} detail={u.email} />
+    <Menu trigger={t => <MenuTrigger {...t} label={u.displayName} avatar={<Avatar name={u.displayName} size={28} />} />}>
+      <MenuHeader title={u.displayName} detail={u.email} />
       <MenuItem href="/settings">Settings</MenuItem>
       <MenuItem danger onSelect={logout}>
         Log Out

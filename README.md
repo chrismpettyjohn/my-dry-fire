@@ -37,11 +37,11 @@ The API stores weapons (their calibration), sessions and individual shots. Brows
 
 ## Run it locally
 
-You need [Bun](https://bun.sh), Docker, and a [Discord application](https://discord.com/developers/applications) for sign-in, with `http://localhost:5175/auth/callback` added as an OAuth2 redirect.
+You need [Bun](https://bun.sh) and Docker. Sign-in is email and password. Password-reset emails go out through [Resend](https://resend.com) when `RESEND_API_KEY` is set; without it they're printed to the API log, which is fine for dev.
 
 ```sh
 bun install
-cp apps/api/.env.example apps/api/.env   # fill in DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET
+cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
 bun run db:up                            # Postgres on 127.0.0.1:5435
 bun run dev:start                        # API on :3002 and web on :5175 under pm2

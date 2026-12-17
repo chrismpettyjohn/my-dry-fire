@@ -1,9 +1,49 @@
 import type {Sql} from '../migrate';
-import {createKitTables, dropKitTables} from '@ex-operato/api-kit';
 
 export async function up(sql: Sql) {
-  await createKitTables(sql);
   await sql.unsafe(`
+    CREATE TABLE "users" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      "discord_id" text UNIQUE,
+      "username" text,
+      "email" text NOT NULL UNIQUE,
+      "display_name" text NOT NULL,
+      "avatar" text,
+      "discord_app_installed" boolean DEFAULT false NOT NULL,
+      "discord_dm_enabled" boolean DEFAULT true NOT NULL,
+      "discord_dm_blocked" boolean DEFAULT false NOT NULL,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL
+    );
+
+    CREATE TABLE "notifications" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      "user_id" uuid NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "title" text NOT NULL,
+      "body" text NOT NULL,
+      "url" text,
+      "read_at" timestamp with time zone,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL
+    );
+    CREATE INDEX "notifications_user_created_idx" ON "notifications" ("user_id", "created_at");
+
+    CREATE TABLE "notification_deliveries" (
+      "notification_id" uuid NOT NULL REFERENCES "notifications"("id") ON DELETE CASCADE,
+      "provider" text NOT NULL,
+      "ref" text NOT NULL,
+      PRIMARY KEY ("notification_id", "provider")
+    );
+
+    CREATE TABLE "bridges" (
+      "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+      "user_id" uuid NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+      "token_hash" text NOT NULL UNIQUE,
+      "hostname" text,
+      "version" integer,
+      "last_seen_at" timestamp with time zone,
+      "created_at" timestamp with time zone DEFAULT now() NOT NULL
+    );
+    CREATE INDEX "bridges_user_idx" ON "bridges" ("user_id");
+
     CREATE TABLE "weapons" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
       "user_id" uuid NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
@@ -49,6 +89,9 @@ export async function down(sql: Sql) {
     DROP TABLE "shots";
     DROP TABLE "sessions";
     DROP TABLE "weapons";
+    DROP TABLE "bridges";
+    DROP TABLE "notification_deliveries";
+    DROP TABLE "notifications";
+    DROP TABLE "users";
   `);
-  await dropKitTables(sql);
 }

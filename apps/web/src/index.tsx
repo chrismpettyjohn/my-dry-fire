@@ -5,11 +5,13 @@ import Login from './pages/Login';
 import {client} from './lib/client';
 import History from './pages/History';
 import Settings from './pages/Settings';
+import Register from './pages/Register';
 import Calibrate from './pages/Calibrate';
 import {Layout} from './components/Layout';
 import {StrictMode, useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
-import AuthCallback from './pages/AuthCallback';
+import ResetPassword from './pages/ResetPassword';
+import ForgotPassword from './pages/ForgotPassword';
 import {interceptLinks} from '@ex-operato/design-kit';
 import {Redirect, Route, Switch, useLocation} from 'wouter';
 
@@ -26,7 +28,9 @@ createRoot(document.getElementById('root')!).render(
     <Links />
     <Switch>
       <Route path="/login" component={Login} />
-      <Route path="/auth/callback" component={AuthCallback} />
+      <Route path="/register" component={Register} />
+      <Route path="/forgot-password" component={ForgotPassword} />
+      <Route path="/reset-password" component={ResetPassword} />
       <Route>
         <Layout>
           <Switch>
